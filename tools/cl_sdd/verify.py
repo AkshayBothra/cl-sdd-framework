@@ -47,9 +47,11 @@ def _suite_failed(code) -> bool:
     return code is not None and code != 0
 
 
-def _run_one_suite(cmd: str, cwd: Path) -> tuple[int, str]:
-    """Run a shell command with a tree-killing timeout. Output goes to a temp file so a
-    surviving grandchild holding a pipe cannot block us."""
+def _run_one_suite(cmd: str, cwd: Path, timeout: float | None = None,
+                   env: dict | None = None) -> tuple[int, str]:
+    """Run a shell command with a tree-killing timeout (default SUITE_TIMEOUT_S). Output
+    goes to a temp file so a surviving grandchild holding a pipe cannot block us."""
+    limit = SUITE_TIMEOUT_S if timeout is None else timeout
     kwargs: dict = {}
     if _IS_WINDOWS:
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
@@ -57,10 +59,10 @@ def _run_one_suite(cmd: str, cwd: Path) -> tuple[int, str]:
         kwargs["start_new_session"] = True
     with tempfile.TemporaryFile() as buf:
         proc = subprocess.Popen(cmd, shell=True, cwd=cwd, stdin=subprocess.DEVNULL,
-                                stdout=buf, stderr=subprocess.STDOUT, **kwargs)
+                                stdout=buf, stderr=subprocess.STDOUT, env=env, **kwargs)
         timed_out = False
         try:
-            code = proc.wait(timeout=SUITE_TIMEOUT_S)
+            code = proc.wait(timeout=limit)
         except subprocess.TimeoutExpired:
             timed_out = True
             _kill_tree(proc)
@@ -72,7 +74,7 @@ def _run_one_suite(cmd: str, cwd: Path) -> tuple[int, str]:
         buf.seek(0)
         output = buf.read().decode("utf-8", errors="replace")
     if timed_out:
-        output += f"\nSUITE TIMED OUT after {SUITE_TIMEOUT_S}s (process tree killed)\n"
+        output += f"\nSUITE TIMED OUT after {limit}s (process tree killed)\n"
     return code, output
 
 
