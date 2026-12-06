@@ -11,3 +11,5 @@
 # /.cursor/                   @your-org/platform-architecture @your-org/infosec
 # /.github/workflows/         @your-org/platform-architecture @your-org/infosec
 # /docs/adr/                  @your-org/platform-architecture
+# Verification manifests are not signed: review is the control (framework Section 8.3).
+# /specs/*/verification/      @your-org/platform-architecture
