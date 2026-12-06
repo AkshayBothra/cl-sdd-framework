@@ -19,8 +19,9 @@
 | **Threat Model & Data Flow Boundary \*** | `[Trust boundaries, sensitive data flows, abuse cases — mandatory Tier 1/2]` |
 | **Security Fitness Functions** | `[SEC-FF-## invariants enforced before Gate 2]` |
 | **Dependencies** | `[Upstream/downstream services and state]` |
+| **Feature area \*** | `[area slug → docs/behaviour/<area>.md]` |
 | **ADRs touched \*** | `ADR-0001` |
-| **Interface Contracts** | `[Versioned OpenAPI / AsyncAPI / GraphQL / Avro schemas]` |
+| **Interface Contracts** | `[List contract file paths, e.g. contracts/api.openapi.yaml — versioned OpenAPI / AsyncAPI / GraphQL / Avro schemas]` |
 | **Context Manifest & Token Budget \*** | `[Target file globs, ADRs, contracts | Max token ceiling]` |
 | **Domain Overlay Profile** | `[None / Data-Pipeline / DORA-Resilience / Vendor-Drop]` |
 | **Max Agent Retry Budget \*** | `[2 cycles (Tier 1) | 3 cycles (Tier 2/3)]` |

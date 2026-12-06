@@ -13,5 +13,5 @@ This project is dual-licensed:
 
 2. Everything else, including templates (docs/templates/), scripts (scripts/),
    CI workflows (.github/), agent rule packs (CLAUDE.md, AGENTS.md, .claude/,
-   .cursor/), CODEOWNERS and cl-sdd.config.yaml,
+   .cursor/), CODEOWNERS and cl-sdd.config.toml,
    is licensed under the Apache License, Version 2.0. See LICENSE.

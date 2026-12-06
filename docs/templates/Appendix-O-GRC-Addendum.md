@@ -6,7 +6,7 @@
 | **Risk Tier \*** | `{{RISK_TIER}}` |
 | **Work Classification \*** | `{{WORK_TYPE}}` |
 | **Data & Regulatory Scope \*** | `[Public / Internal / PII / PCI / PHI; SOC 2, PCI-DSS, HIPAA, DORA, EU AI Act]` |
-| **Regulatory Control Mapping** | `[Control IDs (SOC2, PCI, OWASP ASI01–ASI10, NIST SP 800-53 AC-6/SC-7/SI-4, SLSA L3) -> AC#]` |
+| **Regulatory Control Mapping** | `[Control IDs (SOC2, PCI, OWASP Top 10 for Agentic Applications 2026 ASI01–ASI10, NIST SP 800-53 AC-6/SC-7/SI-4, SLSA L3) -> AC#]` |
 | **Interface Contracts Touched** | `[Versioned OpenAPI / AsyncAPI / Schema artifacts]` |
 | **Fitness Functions Enforced** | `[FF-## and SEC-FF-## checks executed in test bed]` |
 | **Policy-as-Code Gate Results \*** | `SAST: Pass; DAST: Pass; Secrets: Pass; SBOM/License: Pass; IaC: Pass` |

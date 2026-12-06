@@ -1,5 +1,7 @@
 # Appendix D — Test Plan: TP-{{SPEC_ID}}
 
+Tagging rule: every test covering a criterion carries the tag `{{SPEC_ID}}-AC#` (name, docstring or comment); `cl-sdd trace {{SPEC_ID}}` fails on untagged criteria.
+
 | Field | Value |
 | :--- | :--- |
 | **Test plan ID / spec \*** | `TP-{{SPEC_ID}}` (links to `{{SPEC_ID}}`) |

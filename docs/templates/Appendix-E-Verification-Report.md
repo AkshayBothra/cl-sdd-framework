@@ -12,6 +12,10 @@
 | **Verifier Sandbox Isolation Confirmed \*** | `Y — isolated container; model/prompt hashes recorded` |
 | **AgBOM & MCP Digest Verification \*** | `AgBOM sha256:[digest] — all MCP servers/skills pinned; 0 injection flags` |
 | **Egress & Credential Isolation Verified \*** | `Y — default-deny egress enforced; ephemeral WIF token used` |
+| **Verification manifest \*** | `specs/{{SPEC_ID}}/verification/manifest.json` |
+| **Deliverable hash \*** | `[sha256 of the verified deliverable]` |
+| **Mode \*** | `[white-box / black-box]` |
+| **Mutation catch rate \*** | `[caught/total mutants — from cl-sdd mutate]` |
 | **Defects found** | `[DEF-## or None]` |
 | **Verdict \*** | `[Pass (Gate 3 recommended) / Fail (return to BUILD)]` |
 | **Date / signature \*** | `{{DATE}} — Gate 3 signed by [Tech Reviewer]` |

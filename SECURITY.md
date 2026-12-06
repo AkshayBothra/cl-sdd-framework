@@ -4,7 +4,8 @@
 
 | Version | Supported |
 | ------- | --------- |
-| 1.3.x   | Yes       |
+| 1.4.x   | Yes       |
+| 1.3.x   | No — upgrade to 1.4 (steps in `CHANGELOG.md`) |
 | < 1.3   | No — no earlier releases exist |
 
 ## Reporting a vulnerability
@@ -30,9 +31,10 @@ Please include, as far as you can:
 
 In scope — vulnerabilities in this repository itself:
 
+- The `cl-sdd` tool (`tools/cl_sdd/`, `scripts/cl-sdd`) and the verifier prompt (`prompts/`)
 - The helper scripts (`scripts/`) and the installer
 - The CI workflows (`.github/workflows/`)
-- The agent rule packs and commands (`.claude/`, `.cursor/`, `CLAUDE.md`, `AGENTS.md`)
+- The agent rule source and the packs generated from it (`rules/`, `.claude/`, `.cursor/`, `CLAUDE.md`, `AGENTS.md`)
 - The framework guidance itself, where it prescribes something unsafe — the runtime security guidance (OWASP ASI01–ASI10) is a prescription, and a flaw in the prescription counts
 
 Out of scope:

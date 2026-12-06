@@ -40,6 +40,7 @@ def segments(md):
     """Split inline Markdown into (text, bold, italic) segments."""
     s = protect(md)
     s = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", s)  # links -> their text
+    s = re.sub(r"`([^`]+)`", r"\1", s)  # inline code -> plain text
     out = []
     for m in re.finditer(r"\*\*\*(.+?)\*\*\*|\*\*(.+?)\*\*|\*(.+?)\*|([^*]+|\*)", s):
         if m.group(1) is not None:
@@ -114,10 +115,21 @@ def split_row(line):
 
 def main(template, src, dst):
     d = docx.Document(template)
-    orig_widths = []
+    orig_widths = []  # (header cell texts, column widths) per template table, in order
     for t in d.tables:
         if not (len(t.rows) == 1 and len(t.columns) == 1):
-            orig_widths.append([int(gc.get(qn("w:w"))) for gc in t._tbl.tblGrid.findall(qn("w:gridCol"))])
+            orig_widths.append((tuple(c.text for c in t.rows[0].cells),
+                                [int(gc.get(qn("w:w"))) for gc in t._tbl.tblGrid.findall(qn("w:gridCol"))]))
+    used = set()
+
+    def widths_for(header, ncol):
+        """Widths of the first unused template table with the same header row, else equal widths.
+        Matching by header, not position, keeps widths right when tables are added or removed."""
+        for i, (h, w) in enumerate(orig_widths):
+            if i not in used and h == header and len(w) == ncol:
+                used.add(i)
+                return w
+        return [FULL_WIDTH // ncol] * ncol
     body = d.element.body
     for el in list(body):
         if el.tag != qn("w:sectPr"):
@@ -230,14 +242,13 @@ def main(template, src, dst):
                         if k:
                             p = c.add_paragraph()
                         if ri == 0:
-                            r = p.add_run(restore(protect(piece).replace("*", "")))
+                            r = p.add_run(restore(protect(piece).replace("*", "").replace("`", "")))
                             r.bold = True; r.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF); r.font.size = Pt(9.5)
                         else:
                             add_runs(p, piece, size=9.5)
                     if ri == 0:
                         shade(c, HEADER_FILL)
-            widths = orig_widths[table_no] if table_no < len(orig_widths) and len(orig_widths[table_no]) == ncol \
-                else [FULL_WIDTH // ncol] * ncol
+            widths = widths_for(tuple(c.text for c in t.rows[0].cells), ncol)
             fix_table(t, widths)
             table_no += 1
             para()
@@ -254,13 +265,13 @@ def main(template, src, dst):
 
     d.core_properties.creator = "Akshay Bothra"
     d.core_properties.title = "Closed-Loop Spec-Driven Development (CL-SDD) — An Agent-Native Development and Release Framework"
-    d.core_properties.description = "Generated from closed-loop-spec-driven-development-framework-v1.3.md"
+    d.core_properties.description = "Generated from closed-loop-spec-driven-development-framework-v1.4.md"
     d.core_properties.last_modified_by = ""
     d.save(dst)
     print("tables", table_no, "of", len(orig_widths), "original")
 
 
-FW = "docs/framework/closed-loop-spec-driven-development-framework-v1.3"
+FW = "docs/framework/closed-loop-spec-driven-development-framework-v1.4"
 
 if __name__ == "__main__":
     args = sys.argv[1:4] or [FW + ".docx", FW + ".md", FW + ".docx"]

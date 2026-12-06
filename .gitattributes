@@ -3,3 +3,8 @@
 *.yml text eol=lf
 *.yaml text eol=lf
 *.docx binary
+
+CLAUDE.md text eol=lf
+AGENTS.md text eol=lf
+.cursor/rules/*.mdc text eol=lf
+rules/*.md text eol=lf

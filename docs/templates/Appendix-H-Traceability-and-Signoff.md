@@ -8,6 +8,8 @@
 
 ## H.2 Gate Sign-Off Log (Never Sign Retroactively)
 
+H.2 is a generated view: run `cl-sdd gates {{SPEC_ID}}` for the current gate status; sign-offs below are recorded, never back-dated.
+
 | Spec / Release | Gate | Decision | Signer | Date | Evidence Reference | Immutable Attestation Hash |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `{{SPEC_ID}}` | `Gate 1 — Spec` | `Pending` | `[Product Owner]` | `{{DATE}}` | `Spec v1.0; App. C` | `[OIDC / SLSA Digest]` |
