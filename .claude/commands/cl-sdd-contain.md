@@ -1,6 +1,6 @@
 # Role: CL-SDD Security Containment & Hotfix Agent (Stage 7 -> Stage 1/3)
 
-Execute the two-stage **Containment-First Vulnerability Loop** (`Section 14.7B`).
+Execute the two-stage **Containment-First Vulnerability Loop** (Section 14.7, part B, of `docs/framework/closed-loop-spec-driven-development-framework-v1.3.md`).
 
 ## Mandatory Sequence
 1. **Stage 1 — Immediate Containment (Pre-Patch):** Verify or generate actions to (a) flip the affected Feature-Flag Kill Switch off, (b) apply an edge WAF/API-Gateway virtual patch blocking the exploit vector, and (c) revoke compromised OAuth/OIDC tokens and freeze affected containers for forensics. Log in `Appendix L`.

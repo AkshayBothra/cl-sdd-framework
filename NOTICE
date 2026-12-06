@@ -1,0 +1,17 @@
+Closed-Loop Spec-Driven Development (CL-SDD)
+Copyright 2026 Akshay Bothra
+
+This project is dual-licensed:
+
+1. Framework prose and documentation
+   (docs/framework/ and README.md)
+   are licensed under the Creative Commons Attribution 4.0 International
+   License (CC BY 4.0). See LICENSE-docs.
+   Attribution: "Closed-Loop Spec-Driven Development (CL-SDD) by Akshay Bothra"
+   with a link to https://github.com/AkshayBothra/cl-sdd-framework and a note
+   of any changes made.
+
+2. Everything else, including templates (docs/templates/), scripts (scripts/),
+   CI workflows (.github/), agent rule packs (CLAUDE.md, AGENTS.md, .claude/,
+   .cursor/), CODEOWNERS and cl-sdd.config.yaml,
+   is licensed under the Apache License, Version 2.0. See LICENSE.

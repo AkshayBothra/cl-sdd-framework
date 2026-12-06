@@ -39,6 +39,7 @@ for f in CLAUDE.md AGENTS.md cl-sdd.config.yaml CODEOWNERS \
          .github/workflows/cl-sdd-gates.yml \
          .cursor/rules/cl-sdd.mdc \
          docs/adr/0001-adopt-cl-sdd-v1.3.md \
+         docs/framework/closed-loop-spec-driven-development-framework-v1.3.md \
          docs/framework/closed-loop-spec-driven-development-framework-v1.3.docx \
          scripts/new-spec.sh scripts/run-tier.sh; do
   copy_if_absent "$f"

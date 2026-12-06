@@ -6,6 +6,8 @@
 
 In agentic software engineering, code generation speed is effectively infinite—making **human judgment, independent verification, and evidence-based acceptance** the true bottlenecks. A team that generates ten features and verifies two has not shipped ten features; it has accumulated **eight unverified liabilities**.
 
+📘 **Read the full framework:** [`docs/framework/closed-loop-spec-driven-development-framework-v1.3.md`](docs/framework/closed-loop-spec-driven-development-framework-v1.3.md)
+
 **CL-SDD** closes the loop from intake to production observation at a batch size of one, pairing AI generation speed with enterprise governance, runtime security containment (`OWASP ASI01–ASI10`), and zero-downtime lifecycle controls.
 
 ---
@@ -64,7 +66,7 @@ INTAKE ──▶ SPEC ──▶ BUILD ──▶ VERIFY ──▶ ACCEPT ──�
 ├── .claude/commands/                  # Stage slash commands (/cl-sdd-spec, build, verify, contain)
 ├── .github/workflows/cl-sdd-gates.yml # CI checks for Gates 2, 3 and 5 (see below)
 ├── docs/
-│   ├── framework/                     # Complete CL-SDD v1.3 Enterprise Edition (.docx)
+│   ├── framework/                     # Complete CL-SDD v1.3 Enterprise Edition (.md, plus .docx)
 │   ├── adr/                           # Living Architecture Decision Records
 │   └── templates/                     # Copy-ready Markdown templates (Appendices A–O)
 ├── examples/
@@ -116,6 +118,7 @@ Each tier runs the `test_bed` command from `cl-sdd.config.yaml` and is skipped w
 
 ## License & Attribution
 
-Created by **Akshay Bothra**.
-* Framework prose and documentation (`docs/framework/`): **CC BY 4.0**
-* Templates, scripts, CI workflows, and agent rule packs (`CLAUDE.md`, `AGENTS.md`, `.cursor/`, `docs/templates/`, `scripts/`): **Apache License 2.0**
+Created by **Akshay Bothra**. Dual-licensed (see [`NOTICE`](NOTICE)):
+
+* **Framework prose** (`docs/framework/`, this `README.md`): [CC BY 4.0](LICENSE-docs). Share and adapt freely, including commercially, with credit to Akshay Bothra and a note of any changes.
+* **Everything else** (templates, scripts, CI workflows, agent rule packs, config): [Apache License 2.0](LICENSE).
