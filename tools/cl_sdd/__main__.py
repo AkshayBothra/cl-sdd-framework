@@ -5,9 +5,10 @@ import sys
 from typing import Callable
 
 from . import __version__
+from .trace import cmd_trace
 
 # Later tasks register subcommands here: name -> callable(argv) -> int.
-COMMANDS: dict[str, Callable[[list[str]], int]] = {}
+COMMANDS: dict[str, Callable[[list[str]], int]] = {"trace": cmd_trace}
 
 
 def main(argv: list[str] | None = None) -> int:
