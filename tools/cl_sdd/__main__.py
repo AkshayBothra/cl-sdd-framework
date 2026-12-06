@@ -6,12 +6,14 @@ from typing import Callable
 
 from . import __version__
 from .mutate import cmd_mutate
+from .rules import cmd_sync_rules
 from .trace import cmd_trace
 from .verify import cmd_verify
 
 # Later tasks register subcommands here: name -> callable(argv) -> int.
 COMMANDS: dict[str, Callable[[list[str]], int]] = {"trace": cmd_trace, "verify": cmd_verify,
-                                                     "mutate": cmd_mutate}
+                                                     "mutate": cmd_mutate,
+                                                     "sync-rules": cmd_sync_rules}
 
 
 def main(argv: list[str] | None = None) -> int:
