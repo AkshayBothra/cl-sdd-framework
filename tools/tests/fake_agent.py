@@ -25,6 +25,18 @@ elif mode in ("ok", "error"):
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(content)
+    if os.environ.get("FAKE_AGENT_RECORD_BASE_URL"):
+        import urllib.request
+        base = os.environ.get("CL_SDD_BASE_URL", "")
+        try:
+            with urllib.request.urlopen(base + "/health", timeout=3) as r:
+                health = r.status
+        except Exception as exc:
+            health = f"ERR {exc}"
+        os.makedirs("verification", exist_ok=True)
+        with open("verification/report.md", "w", encoding="utf-8") as fh:
+            fh.write(f"# R\n\nbase_url={base}\nhealth={health}\n"
+                     f"prompt_has_url={bool(base) and base in prompt}\n\n**Verdict:** Pass\n")
     echo = os.environ.get("FAKE_AGENT_ECHO_ENV", "")
     print(json.dumps({
         "type": "result",

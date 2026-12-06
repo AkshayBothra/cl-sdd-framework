@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -274,3 +275,48 @@ def test_oserror_gives_exit_2(repo, monkeypatch, capsys):
     assert main(["verify", "SPEC-001"]) == 2
     err = capsys.readouterr().err
     assert "disk full" in err and "Traceback" not in err
+
+
+def _bb_repo(repo):
+    cfgp = repo / "cl-sdd.config.toml"
+    text = cfgp.read_text(encoding="utf-8")
+    sample = str(Path(__file__).parent / "sample_app.py")
+    start = f'"{sys.executable}" "{sample}" --port {{port}} --db {{db}}'
+    new = re.sub(r'(?m)^start = ""', lambda m: "start = %s" % json.dumps(start), text, count=1)
+    assert new != text
+    cfgp.write_text(new, encoding="utf-8")
+    return repo
+
+
+def test_blackbox_verify_passes_base_url(repo, monkeypatch):
+    _bb_repo(repo)
+    agent(monkeypatch, {"tests/adversarial/test_adv.py": "def test_x():\n    '''SPEC-001-AC1'''\n"})
+    monkeypatch.setenv("FAKE_AGENT_RECORD_BASE_URL", "1")
+    kept = []
+    orig = verify_mod.build_workspace
+    monkeypatch.setattr(verify_mod, "build_workspace",
+                        lambda c, s, d, b: kept.append(Path(d)) or orig(c, s, d, b))
+    assert run(repo, black_box=True) == 0
+    m = read_manifest(repo, "SPEC-001")
+    assert m["mode"] == "black-box" and m["verdict"] == "Pass"
+    rep = (repo / "specs/SPEC-001/verification/report.md").read_text(encoding="utf-8")
+    assert "base_url=http://127.0.0.1:" in rep
+    assert "health=200" in rep and "prompt_has_url=True" in rep
+    assert not any(f.startswith("src/") for f in m["workspace_files"])
+    # R3: black-box adversarial tests go to tests/e2e, not tests/integration
+    assert (repo / "tests/e2e/adversarial/SPEC-001/test_adv.py").is_file()
+    assert not (repo / "tests/integration/adversarial/SPEC-001").exists()
+
+
+def test_blackbox_without_app_start_exit_2(repo, monkeypatch, capsys):
+    agent(monkeypatch, GOOD)
+    monkeypatch.chdir(repo)
+    assert verify_mod.cmd_verify(["SPEC-001", "--black-box"]) == 2
+    err = capsys.readouterr().err
+    assert "[app].start" in err and "Traceback" not in err
+    assert read_manifest(repo, "SPEC-001") is None
+
+
+def test_verifier_prompt_requires_env_base_url():
+    text = PROMPT.read_text(encoding="utf-8")
+    assert "CL_SDD_BASE_URL" in text and "pytest.skip" in text

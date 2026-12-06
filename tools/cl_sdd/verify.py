@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import __version__
+from .appctl import AppError, running_app
 from .adapters import _IS_WINDOWS, _kill_tree, run_agent
 from .config import Config, ConfigError, load_config
 from .hashing import file_sha256
@@ -147,11 +148,15 @@ def verify(cfg: Config, spec_id: str, black_box: bool = False, keep: bool = Fals
         wmanifest = build_workspace(cfg, spec, ws, black_box)
         started = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         test_results = _run_suites(cfg, ws / "test-results.txt")
-        prompt = (PROMPT_PATH.read_text(encoding="utf-8")
-                  .replace("{spec_id}", spec_id).replace("{mode}", mode)
-                  .replace("{base_url}", "(none)"))
+        template = (PROMPT_PATH.read_text(encoding="utf-8")
+                    .replace("{spec_id}", spec_id).replace("{mode}", mode))
         t0 = time.monotonic()
-        result = run_agent(cfg, "verifier", prompt, ws)
+        if black_box:
+            with running_app(cfg, tmp) as base_url:
+                result = run_agent(cfg, "verifier", template.replace("{base_url}", base_url),
+                                   ws, env={"CL_SDD_BASE_URL": base_url})
+        else:
+            result = run_agent(cfg, "verifier", template.replace("{base_url}", "(none)"), ws)
         duration = time.monotonic() - t0
         if not result.ok:
             print(f"cl-sdd verify: verifier agent failed: {result.error}", file=sys.stderr)
@@ -218,6 +223,6 @@ def cmd_verify(argv: list[str]) -> int:
         cfg = load_config(Path.cwd())
         return verify(cfg, rest[0], black_box="--black-box" in flags,
                       keep="--keep-workspace" in flags)
-    except (ConfigError, SpecError, WorkspaceError, OSError) as exc:
+    except (ConfigError, SpecError, WorkspaceError, AppError, OSError) as exc:
         print(f"cl-sdd verify: {exc}", file=sys.stderr)
         return 2

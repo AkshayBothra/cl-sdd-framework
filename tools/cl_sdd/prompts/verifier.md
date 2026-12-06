@@ -36,6 +36,11 @@ the deliverable actually satisfies the acceptance criteria, not to agree with it
    Every adversarial test MUST carry its criterion id in the test name or
    docstring in the form `{spec_id}-AC#`, for example `{spec_id}-AC1`, so it can
    be traced. Run them where you can, and record the outcome.
+   In black-box mode the application is already running for you: its base URL is
+   `{base_url}` and is also in the environment variable `CL_SDD_BASE_URL`. Test it
+   over HTTP only. Your adversarial tests MUST read the base URL from
+   `os.environ.get("CL_SDD_BASE_URL")` (never hard-code it) and call `pytest.skip`
+   when it is unset, so they skip rather than fail when later run without the app.
 4. Write `verification/report.md` in Appendix E format (verification report):
    - a per-criterion table: criterion id, evidence (named tests and quoted output),
      result (Pass / Fail / Unverified);
