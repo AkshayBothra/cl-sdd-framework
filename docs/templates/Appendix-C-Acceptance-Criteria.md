@@ -10,6 +10,8 @@
 
 ## C.2 Per-Criterion Record
 
+Criterion IDs are `AC1…`; tests tag them as `{{SPEC_ID}}-AC1` (e.g. in a test name, docstring or comment) so `cl-sdd trace` can find them.
+
 | Criterion ID \* | Criterion Statement (Given / When / Then) \* | Criterion Type \* | Testable? (Y/N) \* | Test(s) Covering It \* | Verified Result |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `AC1` | `Given [...], When [...], Then [...]` | `Deterministic` | `Y` | `[UNIT/INT/E2E ID]` | `[Pending Gate 3]` |

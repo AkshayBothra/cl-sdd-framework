@@ -8,6 +8,7 @@ from . import __version__
 from .ci import cmd_ci
 from .gates import cmd_gates
 from .mutate import cmd_mutate
+from .newspec import cmd_new_spec
 from .rules import cmd_sync_rules
 from .trace import cmd_trace
 from .verify import cmd_verify
@@ -17,7 +18,8 @@ COMMANDS: dict[str, Callable[[list[str]], int]] = {"trace": cmd_trace, "verify":
                                                      "mutate": cmd_mutate,
                                                      "sync-rules": cmd_sync_rules,
                                                      "gates": cmd_gates,
-                                                     "ci": cmd_ci}
+                                                     "ci": cmd_ci,
+                                                     "new-spec": cmd_new_spec}
 
 
 def main(argv: list[str] | None = None) -> int:
