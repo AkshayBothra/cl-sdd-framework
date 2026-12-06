@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import http.client
 import shlex
 import shutil
 import socket
@@ -41,9 +42,10 @@ def _quote_path(p: str) -> str:
 
 def _healthy(url: str) -> bool:
     try:
-        with urllib.request.urlopen(url, timeout=REQUEST_TIMEOUT_S) as resp:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(url, timeout=REQUEST_TIMEOUT_S) as resp:
             return resp.status == 200
-    except (urllib.error.URLError, OSError, ValueError):
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
         return False
 
 
@@ -59,23 +61,26 @@ def _tail(path: Path) -> str:
 def running_app(cfg: Config, workdir: Path) -> Iterator[str]:
     """Start `[app].start` from the repo, wait until healthy, yield base_url, always kill the tree."""
     global last_pid
+    last_pid = None
     template = (cfg.app_start or "").strip()
     if not template:
         raise AppError("black-box verification needs an app command: set [app].start "
                        "in cl-sdd.config.toml (placeholders {port} and {db})")
     port = _free_port()
     base_url = f"http://127.0.0.1:{port}"
-    scratch = Path(tempfile.mkdtemp(prefix="cl-sdd-app-", dir=str(workdir)))
-    out_path = scratch / "app-output.txt"
-    cmd = template.replace("{port}", str(port)).replace("{db}", _quote_path(str(scratch / "app.db")))
     kwargs: dict = {}
     if _IS_WINDOWS:
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         kwargs["start_new_session"] = True
     proc = None
-    out = open(out_path, "wb")
+    scratch = None
+    out = None
     try:
+        scratch = Path(tempfile.mkdtemp(prefix="cl-sdd-app-", dir=str(workdir)))
+        out_path = scratch / "app-output.txt"
+        out = open(out_path, "wb")
+        cmd = template.replace("{port}", str(port)).replace("{db}", _quote_path(str(scratch / "app.db")))
         try:
             proc = subprocess.Popen(cmd, shell=True, cwd=cfg.root, stdin=subprocess.DEVNULL,
                                     stdout=out, stderr=subprocess.STDOUT, **kwargs)
@@ -103,5 +108,7 @@ def running_app(cfg: Config, workdir: Path) -> Iterator[str]:
                 proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 pass
-        out.close()
-        shutil.rmtree(scratch, ignore_errors=True)
+        if out is not None:
+            out.close()
+        if scratch is not None:
+            shutil.rmtree(scratch, ignore_errors=True)

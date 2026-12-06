@@ -91,3 +91,31 @@ def test_empty_start_command_raises(cfg, tmp_path):
     with pytest.raises(AppError, match=r"\[app\]\.start"):
         with running_app(with_cmd(cfg, ""), tmp_path):
             pass
+
+
+def test_healthy_false_on_garbage_listener():
+    import socket
+    import threading
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+
+    def serve():
+        c, _ = srv.accept()
+        c.sendall(b"\x00garbage not http\r\n\r\n")
+        c.close()
+    t = threading.Thread(target=serve, daemon=True)
+    t.start()
+    try:
+        assert appctl._healthy(f"http://127.0.0.1:{srv.getsockname()[1]}/health") is False
+    finally:
+        srv.close()
+
+
+def test_ignores_proxy_env(cfg, tmp_path, monkeypatch):
+    for k in ("HTTP_PROXY", "http_proxy"):
+        monkeypatch.setenv(k, "http://127.0.0.1:9")
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.delenv("no_proxy", raising=False)
+    with running_app(cfg, tmp_path) as url:
+        assert url.startswith("http://127.0.0.1:")

@@ -142,6 +142,9 @@ def verify(cfg: Config, spec_id: str, black_box: bool = False, keep: bool = Fals
     mode = "black-box" if black_box else "white-box"
     root = cfg.root
     spec = load_spec(root, spec_id)
+    if black_box and not (cfg.app_start or "").strip():  # fail fast, before the slow suites
+        raise AppError("black-box verification needs an app command: set [app].start "
+                       "in cl-sdd.config.toml (placeholders {port} and {db})")
     tmp = Path(tempfile.mkdtemp(prefix="cl-sdd-verify-"))
     try:
         ws = tmp / "workspace"

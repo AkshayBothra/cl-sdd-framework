@@ -320,3 +320,19 @@ def test_blackbox_without_app_start_exit_2(repo, monkeypatch, capsys):
 def test_verifier_prompt_requires_env_base_url():
     text = PROMPT.read_text(encoding="utf-8")
     assert "CL_SDD_BASE_URL" in text and "pytest.skip" in text
+
+
+def test_blackbox_empty_start_runs_no_suites(repo, monkeypatch, capsys):
+    marker = repo / "suite-ran.txt"
+    cfgp = repo / "cl-sdd.config.toml"
+    text = cfgp.read_text(encoding="utf-8")
+    cmd = "python -c \"import pathlib; pathlib.Path('%s').touch()\"" % marker.as_posix()
+    old = [l for l in text.splitlines() if l.startswith("fast_command")][0]
+    new = text.replace(old, "fast_command = " + json.dumps(cmd))
+    assert new != text
+    cfgp.write_text(new, encoding="utf-8")
+    agent(monkeypatch, GOOD)
+    monkeypatch.chdir(repo)
+    assert verify_mod.cmd_verify(["SPEC-001", "--black-box"]) == 2
+    assert "[app].start" in capsys.readouterr().err
+    assert not marker.exists()
