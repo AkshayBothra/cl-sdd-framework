@@ -4,28 +4,29 @@
 
 ## Linked spec / issue
 
-<!-- SPEC-### (required) and/or issue number. -->
-<!-- Gate 2 requires the SPEC-### or SEC-HOTFIX-### in the PR title or branch name. -->
+<!-- The issue number and the SPEC-### a maintainer attached to it. -->
+<!-- Gate 2: put chore/adopt-cl-sdd in the PR title (see CONTRIBUTING.md). -->
 
 ## Type of change
 
 - [ ] Framework documentation (`docs/framework/`)
-- [ ] Template (Appendix A–O)
+- [ ] Template (Appendix A–P)
+- [ ] `cl-sdd` tool (`tools/cl_sdd/`, `prompts/`)
 - [ ] Script (`scripts/`)
 - [ ] CI workflow (`.github/workflows/`)
-- [ ] Agent rule pack / command (`.claude/`, `.cursor/`, `CLAUDE.md`, `AGENTS.md`)
+- [ ] Agent rules (`rules/cl-sdd-rules.md`, regenerated with `cl-sdd sync-rules`) / commands (`.claude/`)
 - [ ] Example (`examples/`)
 - [ ] Chore / repository hygiene
 
 ## Testing
 
-<!-- What did you run, and what was the result? For example: `./scripts/run-suite.sh fast` — pass. -->
+<!-- What did you run, and what was the result? For example: `python -m pytest tools/tests -q` — pass. -->
 
 ## Checklist
 
 - [ ] This PR implements one spec only, and the spec is linked above
 - [ ] Framework doc and templates were updated together where the change affects both
-- [ ] Test suites were run (fast / integration / e2e as relevant)
+- [ ] Checks were run (tool tests, `cl-sdd sync-rules --check`, fast / integration / e2e as relevant)
 - [ ] No secrets, real credentials, or real personal data are included
 - [ ] Template field names and `{{placeholders}}` are unchanged, unless the spec says otherwise
 - [ ] I understand my contribution is licensed under the repository's dual license (CC BY 4.0 for prose, Apache 2.0 for everything else — see NOTICE)

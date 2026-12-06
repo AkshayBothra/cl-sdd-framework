@@ -16,7 +16,7 @@ assignees: ""
 
 ## Which part
 
-<!-- Framework doc section / template (Appendix A–O) / script / CI workflow / agent command. -->
+<!-- Framework doc section / template (Appendix A–P) / `cl-sdd` tool / script / CI workflow / agent rules. -->
 
 ## Who benefits
 

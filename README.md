@@ -91,7 +91,7 @@ Python 3.12+ standard library only — nothing to `pip install`. Run it from the
 
 **Install:** new projects get it with the template; existing repositories get it from `./scripts/install-cl-sdd.sh` (above).
 
-**Contributing to this repository.** Its `cl-sdd.config.toml` is the adopter template (`deliverable = ["src"]`, and there is no `src/`), so pull requests to the framework itself use `chore/adopt-cl-sdd` in the title or branch (the adoption route). Gate 3 is not applied to the framework's own tool code; `tools/cl_sdd/` is covered by `tools/tests/` in the workflow's `tool-tests` job.
+**Contributing to this repository.** Its `cl-sdd.config.toml` is the adopter template (`deliverable = ["src"]`, and there is no `src/`), so pull requests to the framework itself use `chore/adopt-cl-sdd` in the title or branch (the adoption route). Gate 3 is not applied to the framework's own tool code; `tools/cl_sdd/` is covered by `tools/tests/` in the workflow's `tool-tests` job. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### What CI enforces, and what stays local
 
