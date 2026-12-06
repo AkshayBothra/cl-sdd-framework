@@ -6,9 +6,10 @@ from typing import Callable
 
 from . import __version__
 from .trace import cmd_trace
+from .verify import cmd_verify
 
 # Later tasks register subcommands here: name -> callable(argv) -> int.
-COMMANDS: dict[str, Callable[[list[str]], int]] = {"trace": cmd_trace}
+COMMANDS: dict[str, Callable[[list[str]], int]] = {"trace": cmd_trace, "verify": cmd_verify}
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -22,6 +22,7 @@ elif mode == "badjson":
     print("this is not json")
 elif mode in ("ok", "error"):
     for path, content in json.loads(os.environ.get("FAKE_AGENT_WRITE", "{}")).items():
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(content)
     echo = os.environ.get("FAKE_AGENT_ECHO_ENV", "")
