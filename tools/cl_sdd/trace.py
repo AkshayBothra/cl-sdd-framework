@@ -11,6 +11,15 @@ from .config import ConfigError, load_config
 from .spec import Spec, SpecContentError, SpecError, load_spec
 
 SPEC_ID_RE = re.compile(r"^(SPEC|SEC-HOTFIX)-\d{3,}$")
+# Spec ids inside free text (PR title / branch). Same id shape as SPEC_ID_RE; delimited by any
+# non-alphanumeric (so `feat/spec-001_calc` matches); case-insensitive, normalised to upper.
+ID_IN_TEXT_RE = re.compile(r"(?<![A-Za-z0-9])((?:SPEC|SEC-HOTFIX)-\d{3,})(?![A-Za-z0-9])",
+                           re.IGNORECASE)
+
+
+def extract_ids(text: str) -> list[str]:
+    """Spec ids named in `text`, upper-cased, de-duplicated, in order of appearance."""
+    return list(dict.fromkeys(m.upper() for m in ID_IN_TEXT_RE.findall(text)))
 
 
 @dataclass(frozen=True)

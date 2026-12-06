@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -72,6 +73,31 @@ def _str(table: dict, owner: str, key: str) -> str:
     return value
 
 
+_DRIVE_RE = re.compile(r"^[A-Za-z]:")
+
+
+def _deliverable(value) -> list[str]:
+    """Repo-relative deliverable paths. '.', empty, absolute and '..' entries are rejected:
+    they would hash the whole repo (or outside it) and disable the Gate-3 binding."""
+    if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
+        raise ConfigError("verify.deliverable must be a list of strings")
+    if not value:
+        raise ConfigError("verify.deliverable must name at least one path")
+    out = []
+    for entry in value:
+        p = entry.replace("\\", "/")
+        if p.startswith("/") or _DRIVE_RE.match(p):
+            raise ConfigError(f"verify.deliverable entry {entry!r} must be relative to the repo root")
+        parts = [s for s in p.split("/") if s not in ("", ".")]
+        if ".." in parts:
+            raise ConfigError(f"verify.deliverable entry {entry!r} must not contain '..'")
+        if not parts:
+            raise ConfigError(f"verify.deliverable entry {entry!r} must name a sub-directory "
+                              "or file, not the repo root")
+        out.append("/".join(parts))
+    return out
+
+
 def load_config(root: Path) -> Config:
     root = Path(root)
     path = root / CONFIG_NAME
@@ -119,9 +145,7 @@ def load_config(root: Path) -> Config:
             timeout_s=_num(a, owner, "timeout_s", "int"),
         )
 
-    deliverable = _table(raw, "verify").get("deliverable", ["src"])
-    if not isinstance(deliverable, list) or not all(isinstance(x, str) for x in deliverable):
-        raise ConfigError("verify.deliverable must be a list of strings")
+    deliverable = _deliverable(_table(raw, "verify").get("deliverable", ["src"]))
 
     app = _table(raw, "app")
     mutate = _table(raw, "mutate")

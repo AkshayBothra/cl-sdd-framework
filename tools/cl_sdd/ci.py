@@ -15,10 +15,9 @@ from .config import Config, ConfigError, load_config
 from .gates import under_path
 from .hashing import deliverable_hash
 from .spec import SpecContentError, SpecError, load_spec
-from .trace import build_matrix, find_tags
+from .trace import build_matrix, extract_ids, find_tags
 from .verify import read_manifest
 
-ID_RE = re.compile(r"(?<![A-Za-z0-9])(SPEC-\d+|SEC-HOTFIX-\d+)(?![A-Za-z0-9])", re.IGNORECASE)
 SPIKE_RE = re.compile(r"^[ \t]*(?:from|import)[ \t]+spikes\b", re.MULTILINE)
 ADOPT = "chore/adopt-cl-sdd"
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", ".venv", "venv"}
@@ -26,8 +25,9 @@ SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", ".venv", "venv"}
 Result = tuple[str, str, str]  # status, check, reason
 
 
-def extract_ids(text: str) -> list[str]:
-    return list(dict.fromkeys(m.upper() for m in ID_RE.findall(text)))
+def _gha_escape(message: str) -> str:
+    """Escape a GitHub workflow-command message so it cannot end the annotation early."""
+    return message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
 def _changed_files(root: Path, base: str) -> list[str]:
@@ -73,7 +73,7 @@ def _binding(cfg: Config, spec_id: str, current: str | None, err: str | None) ->
     if recorded != current:
         return ("FAIL", check, f"deliverable changed after verification "
                 f"(verified {recorded[:12] or 'none'}, now {current[:12]})")
-    return "PASS", check, f"verified Pass at {current[:12]}"
+    return "PASS", check, f"manifest verdict Pass matches current code ({current[:12]})"
 
 
 def _spike_guard(root: Path) -> Result:
@@ -98,14 +98,21 @@ def _spike_guard(root: Path) -> Result:
     return "PASS", "spike-guard", "no imports of spikes outside spikes/"
 
 
-def _rules_sync(root: Path) -> Result:
+def _rules_sync(root: Path) -> list[Result]:
+    """Stale managed files FAIL; missing or unmanaged (hand-merged) files only WARN."""
     try:
-        stale = rules.check(root)
+        st = rules.status(root)
     except (rules.RulesError, OSError) as exc:
-        return "FAIL", "rules-sync", str(exc)
-    if stale:
-        return "FAIL", "rules-sync", "out of date: " + ", ".join(stale) + " (run: cl-sdd sync-rules)"
-    return "PASS", "rules-sync", "generated rule files are current"
+        return [("FAIL", "rules-sync", str(exc))]
+    out: list[Result] = []
+    if st.stale:
+        out.append(("FAIL", "rules-sync", "out of date: " + ", ".join(st.stale)
+                    + " (run: cl-sdd sync-rules)"))
+    notes = ([f"missing: {', '.join(st.missing)}"] if st.missing else []) + \
+        ([f"unmanaged (no GENERATED header): {', '.join(st.unmanaged)}"] if st.unmanaged else [])
+    if notes:
+        out.append(("WARN", "rules-sync", "; ".join(notes) + f" — {rules.MIGRATE_HINT}"))
+    return out or [("PASS", "rules-sync", "generated rule files are current")]
 
 
 def run_checks(root: Path, pr_text: str, base: str) -> list[Result]:
@@ -158,7 +165,7 @@ def run_checks(root: Path, pr_text: str, base: str) -> list[Result]:
             out.append(_binding(cfg, spec_id, current, hash_err))
 
     out.append(_spike_guard(root))
-    out.append(_rules_sync(root))
+    out.extend(_rules_sync(root))
 
     for spec_id in ids:
         check = f"behaviour-doc {spec_id}"
@@ -203,7 +210,9 @@ def cmd_ci(argv: list[str]) -> int:
         return 2
     gha = os.environ.get("GITHUB_ACTIONS") == "true"
     for status, check, reason in results:
-        print(f"{status} {check}: {reason}")
+        # One line per result: a CR/LF in a reason must not start a new (command) line.
+        print(f"{status} {check}: " + " ".join(reason.splitlines()))
         if gha and status in ("FAIL", "WARN"):
-            print(f"::{'error' if status == 'FAIL' else 'warning'}::{check}: {reason}")
+            print(f"::{'error' if status == 'FAIL' else 'warning'}::"
+                  + _gha_escape(f"{check}: {reason}"))
     return 1 if any(s == "FAIL" for s, _, _ in results) else 0

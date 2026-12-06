@@ -40,8 +40,9 @@ def extract_other(root, oid, paths, dest):
 
 
 def pr(number, files, author="alice", merger="bob", merged="2026-01-10T00:00:00Z",
-       reviews=(), oid="abc123def456"):
-    return {"number": number, "author": {"login": author}, "mergedBy": {"login": merger},
+       reviews=(), oid="abc123def456", title=f"{SPEC}: change", branch=f"feat/{SPEC}"):
+    return {"number": number, "title": title, "headRefName": branch,
+            "author": {"login": author}, "mergedBy": {"login": merger},
             "mergeCommit": {"oid": oid}, "mergedAt": merged,
             "files": [{"path": f} for f in files],
             "reviews": [{"author": {"login": a}, "state": s} for a, s in reviews]}
@@ -407,3 +408,44 @@ def test_extract_at_real_git_repo(tmp_path):
     _extract_at(tmp_path, "HEAD", ["src"], dest)
     (tmp_path / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
     assert deliverable_hash(dest, ["src"]) == deliverable_hash(tmp_path, ["src"])
+
+
+# F4: G2/G3 judge only merged PRs that name this spec in their title or branch.
+
+def test_other_specs_pr_does_not_pass_g2_g3(tmp_path):
+    cfg = make_repo(tmp_path, "team")
+    other = pr(5, ["src/a.py"], merged="2026-01-20T00:00:00Z", reviews=[("dave", "APPROVED")],
+               title="SPEC-002: other feature", branch="feat/SPEC-002-other")
+    rows = by_gate(gate_status(cfg, SPEC, fake_gh([G1_PR, other]), fake_git(), extract_ok))
+    assert rows[2].state == "pending" and rows[3].state == "pending"
+    assert SPEC in rows[2].evidence
+
+
+def test_other_spec_newer_pr_ignored_own_pr_judged(tmp_path):
+    cfg = make_repo(tmp_path, "team")
+    own = pr(2, ["src/a.py"], merged="2026-01-11T00:00:00Z", reviews=[("dave", "APPROVED")],
+             title="calc", branch="feat/spec-001-calc")
+    other = pr(5, ["src/a.py"], merged="2026-01-20T00:00:00Z", oid="fff",
+               title="SPEC-002 other", branch="feat/x")
+    rows = by_gate(gate_status(cfg, SPEC, fake_gh([G1_PR, own, other]), fake_git(), extract_ok))
+    assert rows[2].state == "passed" and "PR #2" in rows[2].evidence
+    assert rows[3].state == "passed"
+
+
+def test_spec_id_prefix_does_not_match_longer_id(tmp_path):
+    cfg = make_repo(tmp_path)
+    p = pr(2, ["src/a.py"], title="SPEC-0010 thing", branch="feat/SPEC-0010")
+    rows = by_gate(gate_status(cfg, SPEC, fake_gh([G1_PR, p]), fake_git(), extract_ok))
+    assert rows[2].state == "pending"
+
+
+def test_gh_fields_include_title_and_branch(tmp_path):
+    cfg = make_repo(tmp_path)
+    seen = []
+    base = fake_gh([G1_PR, IMPL])
+    def gh(args):
+        seen.append(args)
+        return base(args)
+    gate_status(cfg, SPEC, gh, fake_git(), extract_ok)
+    fields = next(a[a.index("--json") + 1] for a in seen if a[:2] == ["pr", "list"])
+    assert "title" in fields.split(",") and "headRefName" in fields.split(",")

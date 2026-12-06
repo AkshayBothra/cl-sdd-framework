@@ -14,6 +14,8 @@ from conftest import REPO_ROOT
 @pytest.fixture
 def proj(tmp_path, monkeypatch):
     shutil.copytree(REPO_ROOT / "docs" / "templates", tmp_path / "docs" / "templates")
+    (tmp_path / "cl-sdd.config.toml").write_text('[framework]\nprofile = "team"\n',
+                                                 encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     return tmp_path
 
@@ -137,3 +139,27 @@ def test_wrapper_anchors_to_repo_root(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert (root / "specs/SPEC-020/Appendix-A-Intake.md").is_file()
     assert not (sub / "specs").exists()
+
+
+# m1: ids need at least three digits, matching trace/gates.
+@pytest.mark.parametrize("bad", ["SPEC-1", "SPEC-01", "SEC-HOTFIX-12"])
+def test_short_spec_id_rejected(proj, bad):
+    assert main(["new-spec", bad, "T"]) == 1
+    assert not (proj / "specs" / bad).exists()
+
+
+def test_short_spike_id_rejected(proj):
+    assert main(["new-spec", "SPIKE-1", "T", "--type", "spike"]) == 1
+
+
+def test_four_digit_id_ok(proj):
+    assert main(["new-spec", "SPEC-1000", "T"]) == 0
+
+
+# m3: like every other command, new-spec must run from the repository root.
+def test_no_config_exit_2(proj, capsys):
+    (proj / "cl-sdd.config.toml").unlink()
+    assert main(["new-spec", "SPEC-001", "T"]) == 2
+    err = capsys.readouterr().err
+    assert "run from the repository root (cl-sdd.config.toml not found)" in err
+    assert not (proj / "specs").exists()

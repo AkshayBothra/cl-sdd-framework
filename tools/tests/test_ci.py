@@ -110,6 +110,9 @@ def test_verified_pass_passes(repo, capsys):
     code, out, _ = run_ci(capsys)
     assert code == 0, out
     assert "PASS verify-binding SPEC-001" in out
+    h = deliverable_hash(repo, load_config(repo).deliverable)
+    assert ("PASS verify-binding SPEC-001: manifest verdict Pass matches current code "
+            f"({h[:12]})") in out
 
 
 def test_spike_import_fails(repo, capsys):
@@ -164,7 +167,7 @@ def test_verdict_fail_fails(repo, capsys):
 
 
 def test_rules_out_of_sync_fails(repo, capsys):
-    (repo / "CLAUDE.md").write_text("stale\n", encoding="utf-8")
+    (repo / "CLAUDE.md").write_text(rules.HEADER + "\nstale\n", encoding="utf-8")
     commit(repo)
     code, out, _ = run_ci(capsys)
     assert code == 1
@@ -247,3 +250,62 @@ def test_sec_hotfix_id(repo, capsys):
     commit(repo)
     code, out, _ = run_ci(capsys, pr_text="fix sec-hotfix-001")
     assert "PASS spec-id: SEC-HOTFIX-001" in out
+
+
+# F2: unmanaged (hand-merged) and missing rule files warn, never fail.
+
+def test_rules_unmanaged_warns_with_migration_hint(repo, capsys):
+    (repo / "CLAUDE.md").write_text("# our own CLAUDE.md with CL-SDD merged in\n", encoding="utf-8")
+    commit(repo)
+    code, out, _ = run_ci(capsys, pr_text="chore/adopt-cl-sdd")
+    assert code == 0, out
+    assert "FAIL rules-sync" not in out
+    line = next(l for l in out.splitlines() if l.startswith("WARN rules-sync"))
+    assert "CLAUDE.md" in line and "unmanaged" in line
+    assert "rules/cl-sdd-rules.md" in line and "cl-sdd sync-rules" in line
+
+
+def test_rules_missing_cursor_warns(repo, capsys):
+    (repo / ".cursor" / "rules" / "cl-sdd.mdc").unlink()
+    commit(repo)
+    code, out, _ = run_ci(capsys, pr_text="chore/adopt-cl-sdd")
+    assert code == 0, out
+    assert "WARN rules-sync" in out and ".cursor/rules/cl-sdd.mdc" in out and "missing" in out
+
+
+def test_rules_stale_and_unmanaged_fail_and_warn(repo, capsys):
+    (repo / "CLAUDE.md").write_text(rules.HEADER + "\nstale\n", encoding="utf-8")
+    (repo / "AGENTS.md").write_text("mine\n", encoding="utf-8")
+    commit(repo)
+    code, out, _ = run_ci(capsys, pr_text="chore/adopt-cl-sdd")
+    assert code == 1
+    assert any(l.startswith("FAIL rules-sync") and "CLAUDE.md" in l and "AGENTS.md" not in l
+               for l in out.splitlines())
+    assert any(l.startswith("WARN rules-sync") and "AGENTS.md" in l for l in out.splitlines())
+
+
+def test_rules_current_passes(repo, capsys):
+    _, out, _ = run_ci(capsys, pr_text="chore/adopt-cl-sdd")
+    assert "PASS rules-sync" in out and "WARN rules-sync" not in out
+
+
+# m2: workflow-command injection via newlines / % in the message is escaped.
+
+def test_annotation_message_escaped(repo, capsys, monkeypatch):
+    from cl_sdd import ci
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setattr(ci, "run_checks", lambda root, t, b: [
+        ("FAIL", "x", "100% bad\r\n::error::forged"), ("WARN", "y", "a\nb")])
+    assert main(["ci", "--pr-text", "SPEC-001", "--base", "main"]) == 1
+    out = capsys.readouterr().out
+    assert "::error::x: 100%25 bad%0D%0A::error::forged" in out
+    assert "::warning::y: a%0Ab" in out
+    assert not any(l.startswith("::error::forged") for l in out.splitlines())
+
+
+# m1: ids need at least three digits.
+
+def test_short_spec_id_not_recognised():
+    from cl_sdd.ci import extract_ids
+    assert extract_ids("SPEC-1 and SPEC-01 sec-hotfix-12") == []
+    assert extract_ids("feat/spec-0001_x SEC-HOTFIX-123") == ["SPEC-0001", "SEC-HOTFIX-123"]

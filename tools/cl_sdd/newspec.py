@@ -7,6 +7,8 @@ import sys
 from datetime import date
 from pathlib import Path
 
+from .config import CONFIG_NAME
+
 SPIKE_TEMPLATE = "Appendix-P-Spike.md"
 TIERS = {"1": "Tier 1 (Regulated / High Blast Radius)",
          "2": "Tier 2 (Standard Business Logic)",
@@ -20,8 +22,8 @@ TYPES = {"feature": "New Feature", "new feature": "New Feature",
          "defect": "Defect or Hotfix", "hotfix": "Defect or Hotfix",
          "defect or hotfix": "Defect or Hotfix", "defect / hotfix": "Defect or Hotfix",
          "spike": "Spike"}
-_SPEC_ID = re.compile(r"(SPEC|SEC-HOTFIX)-[0-9]+")
-_SPIKE_ID = re.compile(r"SPIKE-[0-9]+")
+_SPEC_ID = re.compile(r"(SPEC|SEC-HOTFIX)-[0-9]{3,}")  # same shape as trace.SPEC_ID_RE
+_SPIKE_ID = re.compile(r"SPIKE-[0-9]{3,}")
 
 USAGE = """Usage: cl-sdd new-spec SPEC-### "Short Outcome Title" [--tier 1|2|3] [--type TYPE]
 
@@ -57,6 +59,10 @@ def cmd_new_spec(argv: list[str]) -> int:
     args = list(argv)
     if len(args) < 2 or not args[0] or not args[1]:
         print(USAGE, file=sys.stderr)
+        return 2
+    if not (Path.cwd() / CONFIG_NAME).is_file():
+        print(f"cl-sdd new-spec: run from the repository root ({CONFIG_NAME} not found)",
+              file=sys.stderr)
         return 2
     spec_id, title, rest = args[0], args[1], args[2:]
     tier_in, type_in = "2", "feature"

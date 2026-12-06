@@ -27,7 +27,12 @@ jobs:
           python-version: '3.12'
 
       - name: Run tool tests
+        # The installer copies tools/cl_sdd but not tools/tests: adopter repos skip this job's tests.
         run: |
+          if [ ! -d tools/tests ]; then
+            echo "::notice::tools/tests not present (adopter repo) — CL-SDD tool tests skipped."
+            exit 0
+          fi
           pip install pytest
           python -m pytest tools/tests -q
 

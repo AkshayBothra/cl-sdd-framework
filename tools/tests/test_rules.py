@@ -49,14 +49,14 @@ def test_sync_does_not_rewrite_unchanged(rules_repo):
     rules.sync(rules_repo)
     p = rules_repo / "AGENTS.md"
     os.utime(p, (1000, 1000))
-    (rules_repo / "CLAUDE.md").write_text("drift", encoding="utf-8")
+    (rules_repo / "CLAUDE.md").write_text(rules.HEADER + "\ndrift", encoding="utf-8")
     assert rules.sync(rules_repo) == ["CLAUDE.md"]
     assert p.stat().st_mtime == 1000
 
 
 def test_check_detects_drift(rules_repo, capsys):
     rules.sync(rules_repo)
-    (rules_repo / "AGENTS.md").write_text("edited\n", encoding="utf-8")
+    (rules_repo / "AGENTS.md").write_text(rules.HEADER + "\nedited\n", encoding="utf-8")
     assert main(["sync-rules", "--check"]) == 1
     cap = capsys.readouterr()
     assert cap.out.splitlines() == ["AGENTS.md"]
@@ -95,3 +95,50 @@ def test_bad_args_exit_2(rules_repo):
 
 def test_real_repo_in_sync():
     assert rules.check(REPO_ROOT) == []
+
+
+# F2: a target without the exact GENERATED header line is unmanaged (hand-merged rules).
+
+def test_unmanaged_file_never_overwritten(rules_repo, capsys):
+    (rules_repo / "CLAUDE.md").write_bytes(b"# my hand-merged rules\r\n")
+    assert main(["sync-rules"]) == 0
+    out = capsys.readouterr().out
+    assert "skipped (unmanaged): CLAUDE.md" in out
+    assert (rules_repo / "CLAUDE.md").read_bytes() == b"# my hand-merged rules\r\n"
+    assert (rules_repo / "AGENTS.md").is_file()
+
+
+def test_header_must_be_exact_line(rules_repo):
+    (rules_repo / "AGENTS.md").write_text("x " + rules.HEADER + "\n", encoding="utf-8")
+    st = rules.status(rules_repo)
+    assert st.unmanaged == ["AGENTS.md"] and "AGENTS.md" not in st.stale
+
+
+def test_status_categories(rules_repo):
+    rules.sync(rules_repo)
+    (rules_repo / "CLAUDE.md").write_text(rules.HEADER + "\nold\n", encoding="utf-8")
+    (rules_repo / "AGENTS.md").write_text("mine\n", encoding="utf-8")
+    (rules_repo / ".cursor" / "rules" / "cl-sdd.mdc").unlink()
+    st = rules.status(rules_repo)
+    assert st.stale == ["CLAUDE.md"]
+    assert st.unmanaged == ["AGENTS.md"]
+    assert st.missing == [".cursor/rules/cl-sdd.mdc"]
+    assert rules.check(rules_repo) == ["CLAUDE.md", ".cursor/rules/cl-sdd.mdc"]
+
+
+def test_check_cli_exit_0_for_missing_and_unmanaged(rules_repo, capsys):
+    rules.sync(rules_repo)
+    (rules_repo / "AGENTS.md").write_text("mine\n", encoding="utf-8")
+    (rules_repo / ".cursor" / "rules" / "cl-sdd.mdc").unlink()
+    assert main(["sync-rules", "--check"]) == 0
+    cap = capsys.readouterr()
+    assert cap.out == ""
+    assert "unmanaged: AGENTS.md" in cap.err and "missing: .cursor/rules/cl-sdd.mdc" in cap.err
+
+
+def test_check_cli_exit_1_only_for_stale_managed(rules_repo, capsys):
+    rules.sync(rules_repo)
+    (rules_repo / "CLAUDE.md").write_text(rules.HEADER + "\nold\n", encoding="utf-8")
+    (rules_repo / "AGENTS.md").write_text("mine\n", encoding="utf-8")
+    assert main(["sync-rules", "--check"]) == 1
+    assert capsys.readouterr().out.splitlines() == ["CLAUDE.md"]

@@ -148,3 +148,20 @@ def test_bad_max_mutants_raises(sample_repo, val):
     _write(sample_repo, f"[mutate]\nmax_mutants = {val}\n")
     with pytest.raises(ConfigError, match="max_mutants"):
         load_config(sample_repo)
+
+
+@pytest.mark.parametrize("val", [
+    '[]', '[""]', '["."]', '["./"]', '["src", "."]', '["/abs/src"]',
+    r"['\\server\share']", '["C:/src"]', r"['c:\src']", r"['src\..\x']",
+    '["../outside"]', '["src/../.."]', '["src/.."]',
+])
+def test_bad_deliverable_entries_rejected(sample_repo, val):
+    """F3: '.', empty, absolute and '..' entries would disable the Gate-3 binding."""
+    _write(sample_repo, f"[verify]\ndeliverable = {val}\n")
+    with pytest.raises(ConfigError, match=r"verify\.deliverable"):
+        load_config(sample_repo)
+
+
+def test_deliverable_dot_slash_normalised(sample_repo):
+    _write(sample_repo, '[verify]\ndeliverable = ["./src", "lib/", "./pkg/sub"]\n')
+    assert load_config(sample_repo).deliverable == ["src", "lib", "pkg/sub"]

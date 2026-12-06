@@ -20,12 +20,12 @@ from typing import Any, Callable, Literal
 from .config import Config, ConfigError, load_config
 from .hashing import deliverable_hash
 from .spec import SpecError
-from .trace import SPEC_ID_RE
+from .trace import SPEC_ID_RE, extract_ids
 from .verify import read_manifest
 
 SOLO_PROFILES = ("solo-lite", "exploratory")
 TEAM_PROFILES = ("team", "regulated", "oss")
-PR_FIELDS = "number,author,mergedBy,mergeCommit,mergedAt,files,reviews"
+PR_FIELDS = "number,title,headRefName,author,mergedBy,mergeCommit,mergedAt,files,reviews"
 ACCEPT_RE = re.compile(
     r"^[ \t]*(?:\*\*)?[ \t]*Decision:?(?:\*\*)?:?[ \t]*(?:\*\*)?Accepted[ \t]*\.?(?:\*\*)?[ \t]*$",
     re.MULTILINE | re.IGNORECASE)
@@ -111,6 +111,12 @@ def _touches(pr: dict, prefixes: list[str]) -> bool:
     files = pr.get("files")
     return any(under_path(f.get("path", ""), p) for f in (files if isinstance(files, list) else [])
                if isinstance(f, dict) for p in prefixes)
+
+
+def _names_spec(pr: dict, spec_id: str) -> bool:
+    """The PR's title or head branch names spec_id (same extraction as `cl-sdd ci`)."""
+    text = " ".join(str(pr.get(k) or "") for k in ("title", "headRefName"))
+    return spec_id.upper() in extract_ids(text)
 
 
 def _approved_by_other(pr: dict) -> str | None:
@@ -266,7 +272,7 @@ def gate_status(cfg: Config, spec_id: str,
             rows[1] = GateStatus(1, names[1], "pending",
                                  "no merged PR touched Appendix-B for this spec")
         # G2 / G3
-        impls = [p for p in prs if _touches(p, cfg.deliverable)]
+        impls = [p for p in prs if _touches(p, cfg.deliverable) and _names_spec(p, spec_id)]
         impl = max(impls, key=lambda x: x.get("mergedAt") or "") if impls else None
         trunc = None
         if len(prs) >= PR_LIMIT:
@@ -282,7 +288,7 @@ def gate_status(cfg: Config, spec_id: str,
                 rows[2] = GateStatus(2, names[2], "pending", trunc)
                 rows[3] = GateStatus(3, names[3], "pending", trunc)
         elif impl is None:
-            ev = "no merged PR touched the deliverable"
+            ev = f"no merged PR naming {spec_id} in its title or branch touched the deliverable"
             if solo:
                 rows[2] = GateStatus(2, "2+3 Build & Verify", "pending", ev)
             else:

@@ -77,3 +77,24 @@ def test_generation_failure_leaves_adopter_files(tmp_path, monkeypatch):
     assert "could not generate" in r.stderr
     assert (tmp_path / "CLAUDE.md").read_bytes() == b"mine\n"
     assert not (tmp_path / "AGENTS.md").exists()
+
+
+def test_installed_workflow_guards_tool_tests(tmp_path):
+    """F1: adopters get tools/cl_sdd but not tools/tests; the tool-tests job must not fail."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    assert _install(tmp_path).returncode == 0
+    assert not (tmp_path / "tools" / "tests").exists()
+    wf = (tmp_path / ".github/workflows/cl-sdd-gates.yml").read_text(encoding="utf-8")
+    assert "if [ ! -d tools/tests ]" in wf
+    guard = wf.index("if [ ! -d tools/tests ]")
+    assert guard < wf.index("python -m pytest tools/tests")
+
+
+def test_kept_rule_file_reported_unmanaged(tmp_path):
+    """F2: a hand-merged CLAUDE.md is unmanaged; the installer says how to migrate."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "CLAUDE.md").write_text("mine\n")
+    r = _install(tmp_path)
+    assert r.returncode == 0, r.stderr
+    assert "unmanaged" in r.stdout and "CLAUDE.md" in r.stdout
+    assert "rules/cl-sdd-rules.md" in r.stdout and "sync-rules" in r.stdout

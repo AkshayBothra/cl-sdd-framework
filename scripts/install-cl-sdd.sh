@@ -59,10 +59,22 @@ fi
 
 # Generated rule files (CLAUDE.md, AGENTS.md, Cursor): produced by the installed CLI in a
 # scratch dir, then copied only where absent. An existing adopter file is never written.
+# A kept rule file without the exact GENERATED header line is "unmanaged": sync-rules never
+# overwrites it and `cl-sdd ci` only warns about it.
 GEN=(CLAUDE.md AGENTS.md .cursor/rules/cl-sdd.mdc)
+GEN_HEADER='<!-- GENERATED from rules/cl-sdd-rules.md by cl-sdd sync-rules. Do not edit. -->'
+UNMANAGED=()
 NEED_GEN=0
 for g in "${GEN[@]}"; do
-  if [ -e "$TARGET_REPO/$g" ]; then SKIPPED+=("$g"); else NEED_GEN=1; fi
+  if [ -e "$TARGET_REPO/$g" ]; then
+    if tr -d '\r' < "$TARGET_REPO/$g" | grep -qxF -- "$GEN_HEADER"; then
+      SKIPPED+=("$g")
+    else
+      UNMANAGED+=("$g")
+    fi
+  else
+    NEED_GEN=1
+  fi
 done
 if [ "$NEED_GEN" = 1 ]; then
   SCRATCH="$(mktemp -d)"
@@ -91,7 +103,15 @@ chmod +x "$TARGET_REPO/scripts/cl-sdd" "$TARGET_REPO/scripts/new-spec.sh" "$TARG
 if [ ${#SKIPPED[@]} -gt 0 ]; then
   echo "Kept your existing versions of:"
   printf '  %s\n' "${SKIPPED[@]}"
-  echo "Merge CL-SDD rules into them by hand (e.g. append CLAUDE.md content)."
+  echo "The installer never overwrites existing files: compare them with the CL-SDD v1.4"
+  echo "versions and update by hand (see the CL-SDD CHANGELOG.md, 'Upgrading from v1.3')."
+fi
+if [ ${#UNMANAGED[@]} -gt 0 ]; then
+  echo "These rule files are unmanaged (no GENERATED header), so 'cl-sdd sync-rules' will"
+  echo "never touch them and 'cl-sdd ci' warns about them:"
+  printf '  %s\n' "${UNMANAGED[@]}"
+  echo "To let CL-SDD manage one: move your custom content into rules/cl-sdd-rules.md,"
+  echo "delete the file, then run ./scripts/cl-sdd sync-rules."
 fi
 
 cat <<'EOF'

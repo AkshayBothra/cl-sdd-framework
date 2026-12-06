@@ -4,6 +4,7 @@ set -euo pipefail
 # Runs one CL-SDD test suite using the command configured in cl-sdd.config.toml.
 # Usage: ./scripts/run-suite.sh fast|integration|e2e
 # Skips (exit 0) when the suite's directory holds no test files yet.
+# Exit 5 from the suite command (pytest: no tests collected) is a notice and exits 0.
 
 SUITE="${1:-}"
 case "$SUITE" in
@@ -40,4 +41,15 @@ if [[ "$CMD" == pytest* ]]; then
 fi
 
 echo "Running $SUITE suite: $CMD"
-eval "$CMD"
+# Exit 5 is pytest's "no tests collected": reported, neither a pass nor a failure (as in
+# `cl-sdd verify`). A runner that uses exit 5 for real failures would be misread here.
+# errexit stays on inside the subshell (not in an || context), so `a; b` stops at a failing a.
+set +e
+( set -e; eval "$CMD" )
+RC=$?
+set -e
+if [ "$RC" -eq 5 ]; then
+  echo "::notice::$SUITE suite: no tests collected (exit 5) — not a pass."
+  exit 0
+fi
+exit "$RC"
