@@ -56,7 +56,7 @@ jobs:
           CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
           echo "Changed files:"
           echo "$CHANGED"
-          if echo "$CHANGED" | grep -Eq "^(CLAUDE\.md|AGENTS\.md|cl-sdd.config.toml|\.claude/|\.cursor/|\.github/workflows/)"; then
+          if echo "$CHANGED" | grep -Eq "^(CLAUDE\.md|AGENTS\.md|cl-sdd\.config\.toml|\.claude/|\.cursor/|\.github/workflows/)"; then
             echo "::warning::Governance/harness files modified. Enforce review via CODEOWNERS + branch protection."
           fi
 
