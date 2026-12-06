@@ -1,4 +1,7 @@
-"""`verify`: run the blind verifier agent in an allowlisted workspace, write a hash-bound manifest."""
+"""`verify`: run the blind verifier agent in an allowlisted workspace, write a hash-bound manifest.
+
+A fast/integration suite exiting non-zero forces verdict Fail, except exit 5 (pytest: no tests
+collected), which is recorded as 5 but treated as an empty suite, not a failure."""
 from __future__ import annotations
 
 import json
@@ -43,8 +46,16 @@ def _rmtree(path: Path) -> None:
         shutil.rmtree(path, onerror=lambda f, p, e: _on_rm_error(f, p, e))
 
 
+NO_TESTS_EXIT = 5  # pytest's documented "no tests collected" exit code
+
+
+def _suite_empty(code) -> bool:
+    return code == NO_TESTS_EXIT
+
+
 def _suite_failed(code) -> bool:
-    return code is not None and code != 0
+    """Non-zero exit forces Fail (R5), except exit 5 (empty suite: neither pass nor fail)."""
+    return code is not None and code != 0 and not _suite_empty(code)
 
 
 def _run_one_suite(cmd: str, cwd: Path, timeout: float | None = None,
@@ -89,7 +100,12 @@ def _run_suites(cfg: Config, out_file: Path) -> dict[str, int | None]:
             continue
         code, output = _run_one_suite(cmd, cfg.root)
         results[name] = code
-        chunks.append(f"== {name}: {cmd}\n{output}\n== {name} exit code: {code} ==\n")
+        note = ""
+        if _suite_empty(code):
+            note = f"no tests collected (exit {NO_TESTS_EXIT}) — not counted as a failure, not a pass\n"
+            print(f"cl-sdd verify: {name} suite collected no tests (exit {NO_TESTS_EXIT}); "
+                  "not counted as a failure", file=sys.stderr)
+        chunks.append(f"== {name}: {cmd}\n{output}\n{note}== {name} exit code: {code} ==\n")
     out_file.write_text("\n".join(chunks), encoding="utf-8", newline="\n")
     return results
 
@@ -114,8 +130,11 @@ def _copy_adversarial(ws: Path, dest: Path) -> None:
     if not src_root.is_dir() or not _no_symlink_between(ws, src_root):
         return
     for dirpath, dirnames, filenames in os.walk(src_root, followlinks=False):
-        dirnames[:] = [d for d in dirnames if _no_symlink_between(ws, Path(dirpath) / d)]
+        dirnames[:] = [d for d in dirnames if d != "__pycache__"
+                       and _no_symlink_between(ws, Path(dirpath) / d)]
         for name in filenames:
+            if name.endswith((".pyc", ".pyo")):
+                continue
             f = Path(dirpath) / name
             if not f.is_file() or not _no_symlink_between(ws, f):
                 continue

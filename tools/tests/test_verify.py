@@ -336,3 +336,39 @@ def test_blackbox_empty_start_runs_no_suites(repo, monkeypatch, capsys):
     assert verify_mod.cmd_verify(["SPEC-001", "--black-box"]) == 2
     assert "[app].start" in capsys.readouterr().err
     assert not marker.exists()
+
+
+# ---- Task 13 follow-up ----
+
+def set_integration(repo, cmd):
+    import re
+    p = repo / "cl-sdd.config.toml"
+    t = re.sub(r'^integration_command = .*$', "integration_command = " + json.dumps(cmd),
+               p.read_text(encoding="utf-8"), flags=re.M)
+    p.write_text(t, encoding="utf-8")
+
+
+def test_empty_suite_exit_5_not_failure(repo, monkeypatch, capsys):
+    set_integration(repo, 'python -c "import sys; sys.exit(5)"')
+    agent(monkeypatch, {"verification/report.md": "**Verdict:** Pass\n"})
+    assert run(repo) == 0
+    m = read_manifest(repo, "SPEC-001")
+    assert m["verdict"] == "Pass" and m["test_results"]["integration"] == 5
+    assert "collected no tests" in capsys.readouterr().err
+
+
+def test_suite_exit_1_still_fails(repo, monkeypatch):
+    set_integration(repo, 'python -c "import sys; sys.exit(1)"')
+    agent(monkeypatch, {"verification/report.md": "**Verdict:** Pass\n"})
+    assert run(repo) == 1
+    assert read_manifest(repo, "SPEC-001")["verdict"] == "Fail"
+
+
+def test_pycache_not_copied_back(tmp_path):
+    adv = tmp_path / "ws/tests/adversarial"
+    (adv / "__pycache__").mkdir(parents=True)
+    (adv / "__pycache__/x.pyc").write_bytes(b"x")
+    (adv / "t.py").write_text("x")
+    (adv / "t.pyo").write_bytes(b"x")
+    verify_mod._copy_adversarial(tmp_path / "ws", tmp_path / "out")
+    assert sorted(p.name for p in (tmp_path / "out").rglob("*")) == ["t.py"]
