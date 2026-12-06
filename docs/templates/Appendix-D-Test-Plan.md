@@ -1,0 +1,16 @@
+# Appendix D — Test Plan: TP-{{SPEC_ID}}
+
+| Field | Value |
+| :--- | :--- |
+| **Test plan ID / spec \*** | `TP-{{SPEC_ID}}` (links to `{{SPEC_ID}}`) |
+| **Feature area \*** | `[Product / Domain Area]` |
+| **Criteria covered \*** | `AC1–AC#` |
+| **Unit tests \*** | `[UNIT-## — behaviour & boundary values — AC#]` |
+| **Integration tests \*** | `[INT-## — components & contracts — AC#]` |
+| **E2E tests \*** | `[E2E-## — full user journey on seeded data — AC#]` |
+| **Edge cases \*** | `[Concurrency, empty/max states, interrupted flows — AC#]` |
+| **Negative cases \*** | `[Invalid inputs, authz failures, dependency timeouts — AC#]` |
+| **Adversarial tests (verifier)** | `[Leave blank for Blind Verifier at VERIFY]` |
+| **Test data \*** | `[Synthetic seed dataset SEED-## and reset command]` |
+| **Environments / tiers \*** | `Unit -> Tier 1; Integration -> Tier 2; E2E -> Tier 3` |
+| **Entry into the bed \*** | `[Date & suite path committed]` |

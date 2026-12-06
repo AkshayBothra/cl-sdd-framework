@@ -1,0 +1,8 @@
+# Protect CL-SDD governance rules, agent guardrails, and CI gates from unauthorized modification
+/CLAUDE.md                  @platform-architecture @infosec
+/AGENTS.md                  @platform-architecture @infosec
+/cl-sdd.config.yaml         @platform-architecture @infosec
+/.claude/                   @platform-architecture @infosec
+/.cursor/                   @platform-architecture @infosec
+/.github/workflows/         @platform-architecture @infosec
+/docs/adr/                  @platform-architecture
