@@ -20,7 +20,7 @@ In agentic software engineering, code generation speed is effectively infinite�
    git clone https://github.com/AkshayBothra/cl-sdd-framework.git my-project
    cd my-project
    ```
-2. Edit `cl-sdd.config.yaml` with your project name, risk tier defaults, and test commands, and replace the placeholder teams in `CODEOWNERS`.
+2. Edit `cl-sdd.config.toml` with your project name, risk tier defaults, and test commands, and replace the placeholder teams in `CODEOWNERS`.
 3. Scaffold your first feature spec:
    ```bash
    ./scripts/new-spec.sh SPEC-001 "User Authentication" --tier 2 --type feature
@@ -59,7 +59,7 @@ INTAKE ──▶ SPEC ──▶ BUILD ──▶ VERIFY ──▶ ACCEPT ──�
 ## Repository Structure
 
 ```text
-├── cl-sdd.config.yaml                 # Centralized project & governance configuration
+├── cl-sdd.config.toml                 # Centralized project & governance configuration
 ├── AGENTS.md                          # Tool-agnostic agent contract (Codex, Windsurf, Copilot)
 ├── CLAUDE.md                          # Claude Code rule pack (P1–P7 + OWASP ASI01–ASI10)
 ├── .cursor/rules/cl-sdd.mdc           # Cursor IDE rule pack
@@ -75,7 +75,7 @@ INTAKE ──▶ SPEC ──▶ BUILD ──▶ VERIFY ──▶ ACCEPT ──�
 │   ├── install-cl-sdd.sh              # Drop-in installer for existing repositories
 │   ├── build-docx.py                  # Regenerates the framework .docx from the .md master
 │   ├── new-spec.sh                    # One-command spec & GRC folder generator
-│   └── run-suite.sh                   # Runs a test suite (fast / integration / e2e) using the command in cl-sdd.config.yaml
+│   └── run-suite.sh                   # Runs a test suite (fast / integration / e2e) using the command in cl-sdd.config.toml
 ├── specs/                             # Active & completed specs (one folder per SPEC-###)
 └── tests/
     ├── fast/                          # Unit & fast integration tests (every commit)
@@ -91,7 +91,7 @@ INTAKE ──▶ SPEC ──▶ BUILD ──▶ VERIFY ──▶ ACCEPT ──�
 * **Gate 3:** runs the integration suite in a fresh job with no persisted credentials. Policy-as-Code and AgBOM checks are a **placeholder step**: wire in your own SAST, secrets, SBOM and digest tools.
 * **Gate 5 / nightly:** runs the E2E suite.
 
-Each suite runs its `test_bed` command from `cl-sdd.config.yaml` and is skipped while its folder is empty. *Tier 1–3* always means **risk tier**; test suites are always called **fast**, **integration** and **E2E**. Human sign-offs (Gates 1, 4, 5) live in `Appendix H` and are not automated.
+Each suite runs its `test_bed` command from `cl-sdd.config.toml` and is skipped while its folder is empty. *Tier 1–3* always means **risk tier**; test suites are always called **fast**, **integration** and **E2E**. Human sign-offs (Gates 1, 4, 5) live in `Appendix H` and are not automated.
 
 ---
 

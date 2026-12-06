@@ -6,7 +6,7 @@
 #
 # /CLAUDE.md                  @your-org/platform-architecture @your-org/infosec
 # /AGENTS.md                  @your-org/platform-architecture @your-org/infosec
-# /cl-sdd.config.yaml         @your-org/platform-architecture @your-org/infosec
+# /cl-sdd.config.toml         @your-org/platform-architecture @your-org/infosec
 # /.claude/                   @your-org/platform-architecture @your-org/infosec
 # /.cursor/                   @your-org/platform-architecture @your-org/infosec
 # /.github/workflows/         @your-org/platform-architecture @your-org/infosec

@@ -1,0 +1,54 @@
+# CL-SDD v1.4 Repository Configuration
+# Customize these parameters for your organization without modifying core framework docs.
+
+[framework]
+version = "1.4"
+project_name = "my-service"
+profile = "team"                    # solo-lite | team | regulated | exploratory | oss
+default_risk_tier = "Tier 2"
+
+[governance]
+retry_budget = { tier_1 = 2, tier_2 = 3, tier_3 = 3 }
+human_sla_hours = { gate_1 = 24, gate_4 = 24 }
+feature_flag_default_ttl_days = 30
+audit_retention = { tier_1 = "7y-worm", tier_2 = "3y-immutable", tier_3 = "1y-git" }
+
+[test_bed]
+fast_command = "pytest tests/fast"
+integration_command = "pytest tests/integration"
+e2e_command = "pytest tests/e2e"
+quarantine_max_age_days = 7
+
+[verify]
+deliverable = ["src"]               # paths whose content Gate 3 binds to
+
+[app]                               # used by `verify --black-box`
+start = ""                          # e.g. "python -m app --port {port} --db {db}"
+health_path = "/health"
+
+[agents.builder]
+adapter = "claude-code"
+model = "claude-sonnet-5-5"
+max_budget_usd = 5.0
+timeout_s = 1800
+
+[agents.verifier]
+adapter = "claude-code"
+model = "claude-sonnet-5-5"
+max_budget_usd = 5.0
+timeout_s = 1800
+
+[adapters]
+claude-code = ["claude", "-p", "--output-format", "json", "--model", "{model}",
+               "--max-budget-usd", "{budget}", "--permission-mode", "acceptEdits",
+               "--allowedTools", "Read,Write,Edit,Glob,Grep,Bash(python:*),Bash(pytest:*),Bash(curl:*)"]
+
+[mutate]
+max_mutants = 50
+test_command = "pytest tests/fast tests/integration -x -q"
+
+[security]
+enforce_default_deny_egress = true
+require_agbom_sha256_pinning = true
+require_zero_context_credentials = true
+policy_as_code_checks = ["sast", "secrets", "sbom", "iac", "security_fitness_functions"]

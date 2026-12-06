@@ -35,7 +35,7 @@ copy_if_absent() {
   fi
 }
 
-for f in CLAUDE.md AGENTS.md cl-sdd.config.yaml CODEOWNERS \
+for f in CLAUDE.md AGENTS.md cl-sdd.config.toml CODEOWNERS \
          .github/workflows/cl-sdd-gates.yml \
          .cursor/rules/cl-sdd.mdc \
          docs/adr/0001-adopt-cl-sdd-v1.3.md \
@@ -64,7 +64,7 @@ fi
 
 cat <<'EOF'
 Done! Next steps:
-  1. Edit cl-sdd.config.yaml: project name, risk defaults and test_bed commands.
+  1. Edit cl-sdd.config.toml: project name, risk defaults and test_bed commands.
   2. Replace the placeholder teams in CODEOWNERS and enable branch protection.
   3. Run: ./scripts/new-spec.sh SPEC-001 "My First Feature" --tier 2 --type feature
   4. Commit the CL-SDD governance scaffold on a branch named chore/adopt-cl-sdd.
