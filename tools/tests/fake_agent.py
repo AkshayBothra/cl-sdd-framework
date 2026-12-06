@@ -7,7 +7,13 @@ import time
 mode = os.environ.get("FAKE_AGENT_MODE", "ok")
 prompt = sys.stdin.read()
 
-if mode == "sleep":
+if mode == "spawn_sleep":
+    import subprocess
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    with open(os.environ["FAKE_AGENT_PIDFILE"], "w") as fh:
+        fh.write(str(child.pid))
+    time.sleep(30)
+elif mode == "sleep":
     time.sleep(30)
 elif mode == "fail":
     sys.stderr.write("fake agent failure\n")

@@ -108,3 +108,59 @@ def test_unknown_adapter_raises(tmp_path):
     object.__setattr__(cfg, "adapters", {})
     with pytest.raises(ConfigError, match="fake"):
         run_agent(cfg, "builder", "x", tmp_path)
+
+
+def _pid_alive(pid):
+    import os
+    import subprocess
+    if os.name == "nt":
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+                             capture_output=True, text=True).stdout
+        return str(pid) in out
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
+def _kill_pid(pid):
+    import os
+    import subprocess
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
+    else:
+        try:
+            os.kill(pid, 9)
+        except OSError:
+            pass
+
+
+def test_timeout_kills_grandchild(tmp_path, mode, monkeypatch):
+    mode("spawn_sleep")
+    pidfile = tmp_path / "gc.pid"
+    monkeypatch.setenv("FAKE_AGENT_PIDFILE", str(pidfile))
+    pid = None
+    try:
+        r = run_agent(make_cfg(tmp_path, timeout_s=3), "builder", "x", tmp_path)
+        assert not r.ok and "timeout" in r.error.lower()
+        pid = int(pidfile.read_text())
+        deadline = time.monotonic() + 5
+        while _pid_alive(pid) and time.monotonic() < deadline:
+            time.sleep(0.2)
+        assert not _pid_alive(pid), "grandchild survived the timeout kill"
+    finally:
+        if pid is None and pidfile.exists():
+            pid = int(pidfile.read_text())
+        if pid is not None and _pid_alive(pid):
+            _kill_pid(pid)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows .cmd shim resolution")
+def test_cmd_shim_resolved(tmp_path, mode):
+    mode("ok")
+    (tmp_path / "myagent.cmd").write_text(
+        f'@"{sys.executable}" "{FAKE}" %*\r\n')
+    cfg = make_cfg(tmp_path, command=["myagent", "{model}"])
+    r = run_agent(cfg, "builder", "x", tmp_path, env={"PATH": str(tmp_path)})
+    assert r.ok, r.error

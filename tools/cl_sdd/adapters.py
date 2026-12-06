@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import time
 from dataclasses import dataclass
@@ -75,6 +76,10 @@ def run_agent(cfg: Config, role: str, prompt: str, cwd: Path,
         return AgentResult(False, code, time.monotonic() - start, None, None,
                            text, None, error)
 
+    exe = shutil.which(argv[0], path=child_env.get("PATH"))
+    if exe is None:
+        return fail(f"agent binary not found: {argv[0]}")
+    argv[0] = exe
     try:
         proc = subprocess.Popen(
             argv, cwd=str(cwd), env=child_env, stdin=subprocess.PIPE,
