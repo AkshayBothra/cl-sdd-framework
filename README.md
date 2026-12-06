@@ -27,7 +27,7 @@ In agentic software engineering, code generation speed is effectively infinite�
    ```
 
 ### Option B: Drop Into an Existing Repository (Brownfield / In-Place)
-Run the included installer script against any existing local repository. It copies the `cl-sdd` tool (`tools/cl_sdd/`, `scripts/cl-sdd`), `cl-sdd.config.toml`, the rule source (`rules/`) and the agent rule packs generated from it (`CLAUDE.md`, `AGENTS.md`, `.cursor/rules/`), the CI workflow, templates, and helper scripts. **It never overwrites a file that already exists** (it lists any it skipped so you can merge them by hand):
+Run the included installer script against any existing local repository. It copies the `cl-sdd` tool (`tools/cl_sdd/`, `scripts/cl-sdd`), `cl-sdd.config.toml`, the rule source (`rules/`) and the agent rule packs generated from it (`CLAUDE.md`, `AGENTS.md`, `.cursor/rules/`), the CI workflow, templates, and helper scripts. **It never overwrites a file that already exists** (it lists any it skipped so you can merge them by hand). An existing `CLAUDE.md` / `AGENTS.md` / Cursor rule without the GENERATED header is *unmanaged*: `sync-rules` leaves it alone and CI only warns; to hand it over, move your content into `rules/cl-sdd-rules.md`, delete the file and run `./scripts/cl-sdd sync-rules`. Upgrading from v1.3? Follow [CHANGELOG.md](CHANGELOG.md) "Upgrading from v1.3" — some v1.3 files must be replaced by hand.
 ```bash
 ./scripts/install-cl-sdd.sh /path/to/your-existing-repo
 ```
@@ -82,14 +82,16 @@ Python 3.12+ standard library only — nothing to `pip install`. Run it from the
 | Command | What it does | Runs |
 | :--- | :--- | :--- |
 | `trace SPEC-###` | Fails if any acceptance criterion has no test tagged `SPEC-###-AC#`; `--write` saves the traceability matrix. | Locally and in CI (through `ci`) |
-| `verify SPEC-### [--black-box]` | Runs the verifier agent in an allowlisted workspace without the builder's reasoning, runs the fast and integration suites, and writes a manifest binding the verdict to a hash of the code. `--black-box` withholds the source and tests the running app. | Locally, opt-in (uses model credits) |
+| `verify SPEC-### [--black-box]` | Runs the verifier agent in an allowlisted workspace without the builder's reasoning, runs the fast and integration suites, and writes a manifest binding the verdict to a hash of the code. A failing suite forces Fail; pytest's exit 5 (no tests collected) is recorded as 5, does not force Fail and is not counted as a pass (a runner that uses exit 5 for real failures would be misread). `--black-box` withholds the source and tests the running app. | Locally, opt-in (uses model credits) |
 | `ci --pr-text ... --base ...` | The CI checks: spec ID, trace, verdict bound to the current code, spike guard, rule-pack sync, behaviour-doc warning. | CI, every pull request |
 | `gates SPEC-###` | Gate status from GitHub pull requests, reviews and deployments; anything unprovable shows as pending. | Locally (needs `gh`) |
 | `mutate SPEC-###` | Seeds small defects into the spec's Python code and reports how many the tests catch. A measurement, not a gate. | Locally, optional |
-| `sync-rules [--check]` | Regenerates `CLAUDE.md`, `AGENTS.md` and the Cursor rules from `rules/cl-sdd-rules.md`. | Locally; `--check` in CI |
+| `sync-rules [--check]` | Regenerates `CLAUDE.md`, `AGENTS.md` and the Cursor rules from `rules/cl-sdd-rules.md`; files without the GENERATED header are left alone (unmanaged). | Locally; `--check` in CI |
 | `new-spec` | Scaffolds a spec folder, or a spike with `--type spike`. | Locally |
 
 **Install:** new projects get it with the template; existing repositories get it from `./scripts/install-cl-sdd.sh` (above).
+
+**Contributing to this repository.** Its `cl-sdd.config.toml` is the adopter template (`deliverable = ["src"]`, and there is no `src/`), so pull requests to the framework itself use `chore/adopt-cl-sdd` in the title or branch (the adoption route). Gate 3 is not applied to the framework's own tool code; `tools/cl_sdd/` is covered by `tools/tests/` in the workflow's `tool-tests` job.
 
 ### What CI enforces, and what stays local
 
@@ -98,11 +100,11 @@ Python 3.12+ standard library only — nothing to `pip install`. Run it from the
 * **Gate 2 job:** `cl-sdd ci` — fails a PR with no `SPEC-###` / `SEC-HOTFIX-###` ID, an untested acceptance criterion, a changed deliverable without a Pass verification manifest for the current code, production code importing `spikes`, or stale rule packs; warns when a behaviour doc was not updated or harness files changed. Then runs the fast suite.
 * **Gate 3 job:** runs the integration suite in a fresh job with no persisted credentials. Policy-as-Code and AgBOM checks are a **placeholder step**: wire in your own SAST, secrets, SBOM and digest tools.
 * **Nightly:** runs the E2E suite.
-* **Tool tests:** the CLI's own test suite.
+* **Tool tests:** the CLI's own test suite (`tools/tests/`); skipped with a notice in adopter repositories, where the installer does not copy it.
 
-**Local, not CI:** the verifier agent (`cl-sdd verify`) runs on your machine because it costs model usage; CI checks the manifest it commits. **Not enforced by any tool:** the quality of human judgement at Gates 1, 4 and 5, whether reviewers read what they approve, acceptance sampling, and the Section 14 infrastructure controls. The framework's Section 8.3 lists every limit.
+**Local, not CI:** the verifier agent (`cl-sdd verify`) runs on your machine because it costs model usage; CI checks that the committed manifest matches the code — the manifest is not signed, so it does not prove `verify` ran; protect `specs/*/verification/` with CODEOWNERS and review. **Not enforced by any tool:** the quality of human judgement at Gates 1, 4 and 5, whether reviewers read what they approve, acceptance sampling, and the Section 14 infrastructure controls. The framework's Section 8.3 lists every limit.
 
-Each suite runs its `test_bed` command from `cl-sdd.config.toml` and is skipped while its folder is empty. *Tier 1–3* always means **risk tier**; test suites are always called **fast**, **integration** and **E2E**.
+Each suite runs its `test_bed` command from `cl-sdd.config.toml` and is skipped while its folder is empty; a suite command that exits 5 (no tests collected) prints a notice and does not fail — it is not a pass. *Tier 1–3* always means **risk tier**; test suites are always called **fast**, **integration** and **E2E**.
 
 ---
 
