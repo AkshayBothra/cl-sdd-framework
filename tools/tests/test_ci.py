@@ -192,3 +192,58 @@ def test_github_annotations(repo, capsys, monkeypatch):
 def test_usage_errors(repo, capsys):
     assert main(["ci", "--base", "main"]) == 2
     assert main(["ci", "--pr-text", "x"]) == 2
+
+
+def test_adopt_with_deliverable_change_fails(repo, capsys):
+    edit_src(repo)
+    commit(repo)
+    code, out, _ = run_ci(capsys, pr_text="x chore/adopt-cl-sdd")
+    assert code == 1
+    assert "FAIL adopt:" in out and "src/calc.py" in out
+
+
+def test_adopt_docs_only_skips(repo, capsys):
+    (repo / "docs" / "n.md").write_text("hi\n", encoding="utf-8")
+    commit(repo)
+    code, out, _ = run_ci(capsys, pr_text="Chore/Adopt-CL-SDD")
+    assert code == 0, out
+    assert "SKIP spec-id: adoption PR" in out
+
+
+def test_adopt_bad_base_fails(repo, capsys):
+    code, out, _ = run_ci(capsys, pr_text="chore/adopt-cl-sdd", base="nope/missing")
+    assert code == 1 and "FAIL diff:" in out
+
+
+def test_rename_out_of_deliverable_counts(repo, capsys):
+    (repo / "lib").mkdir()
+    git(repo, "mv", "src/calc.py", "lib/calc.py")
+    commit(repo)
+    code, out, _ = run_ci(capsys)
+    assert code == 1
+    assert "FAIL verify-binding SPEC-001" in out
+
+
+def test_spike_import_in_env_dir_flagged(repo, capsys):
+    (repo / "env").mkdir()
+    (repo / "env" / "x.py").write_text("import spikes\n", encoding="utf-8")
+    commit(repo)
+    code, out, _ = run_ci(capsys)
+    assert code == 1 and "env/x.py:1" in out
+
+
+def test_spikes_helper_not_flagged(repo, capsys):
+    (repo / "h.py").write_text("import spikes_helper\n", encoding="utf-8")
+    commit(repo)
+    _, out, _ = run_ci(capsys)
+    assert "PASS spike-guard" in out
+
+
+def test_sec_hotfix_id(repo, capsys):
+    shutil.copytree(repo / "specs" / "SPEC-001", repo / "specs" / "SEC-HOTFIX-001")
+    for f in (repo / "specs" / "SEC-HOTFIX-001").iterdir():
+        f.write_text(f.read_text(encoding="utf-8").replace("SPEC-001", "SEC-HOTFIX-001"),
+                     encoding="utf-8", newline="\n")
+    commit(repo)
+    code, out, _ = run_ci(capsys, pr_text="fix sec-hotfix-001")
+    assert "PASS spec-id: SEC-HOTFIX-001" in out

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import rules
 from .config import Config, ConfigError, load_config
-from .gates import _under
+from .gates import under_path
 from .hashing import deliverable_hash
 from .spec import SpecContentError, SpecError, load_spec
 from .trace import build_matrix, find_tags
@@ -21,8 +21,7 @@ from .verify import read_manifest
 ID_RE = re.compile(r"(?<![A-Za-z0-9])(SPEC-\d+|SEC-HOTFIX-\d+)(?![A-Za-z0-9])", re.IGNORECASE)
 SPIKE_RE = re.compile(r"^[ \t]*(?:from|import)[ \t]+spikes\b", re.MULTILINE)
 ADOPT = "chore/adopt-cl-sdd"
-SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", ".venv", "venv", "env", "node_modules",
-             ".tox", "site-packages"}
+SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", ".venv", "venv"}
 
 Result = tuple[str, str, str]  # status, check, reason
 
@@ -33,14 +32,14 @@ def extract_ids(text: str) -> list[str]:
 
 def _changed_files(root: Path, base: str) -> list[str]:
     try:
-        p = subprocess.run(["git", "diff", "--name-only", f"{base}...HEAD"], cwd=root,
+        p = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", f"{base}...HEAD"], cwd=root,
                            capture_output=True, text=True, encoding="utf-8", timeout=120)
     except (OSError, subprocess.SubprocessError) as exc:
         raise RuntimeError(f"git unavailable: {exc}") from exc
     if p.returncode != 0:
         raise RuntimeError(f"git diff against {base!r} failed: "
                            f"{(p.stderr or p.stdout).strip()[:200]}")
-    return [ln.strip().replace("\\", "/") for ln in p.stdout.splitlines() if ln.strip()]
+    return [f.replace("\\", "/") for f in p.stdout.split("\x00") if f]
 
 
 def _trace(root: Path, spec_id: str) -> Result:
@@ -114,9 +113,7 @@ def run_checks(root: Path, pr_text: str, base: str) -> list[Result]:
     out: list[Result] = []
     adopt = ADOPT in pr_text.lower()
     ids: list[str] = []
-    if adopt:
-        out.append(("SKIP", "spec-id", f"{ADOPT} adoption PR"))
-    else:
+    if not adopt:
         found = extract_ids(pr_text)
         ids = [i for i in found if (root / "specs" / i).is_dir()]
         missing = [i for i in found if i not in ids]
@@ -130,13 +127,18 @@ def run_checks(root: Path, pr_text: str, base: str) -> list[Result]:
 
     changed: list[str] | None = None
     diff_err = None
-    if not adopt:
-        try:
-            changed = _changed_files(root, base)
-        except RuntimeError as exc:
-            diff_err = str(exc)
-            out.append(("FAIL", "diff", diff_err))
-    touched = changed is not None and any(_under(f, p) for f in changed for p in cfg.deliverable)
+    try:
+        changed = _changed_files(root, base)
+    except RuntimeError as exc:
+        diff_err = str(exc)
+        out.append(("FAIL", "diff", diff_err))
+    hit = [f for f in (changed or []) if any(under_path(f, p) for p in cfg.deliverable)]
+    touched = bool(hit)
+    if adopt and hit:
+        out.append(("FAIL", "adopt", "adoption PR must not change the deliverable "
+                    f"({', '.join(hit[:5])})"))
+    elif adopt:
+        out.append(("SKIP", "spec-id", f"adoption PR ({ADOPT})"))
 
     for spec_id in ids:
         out.append(_trace(root, spec_id))

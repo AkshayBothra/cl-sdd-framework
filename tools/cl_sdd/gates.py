@@ -101,7 +101,7 @@ def _login(obj: Any) -> str | None:
     return obj.get("login") if isinstance(obj, dict) else None
 
 
-def _under(path: str, prefix: str) -> bool:
+def under_path(path: str, prefix: str) -> bool:
     a = [s for s in path.split("/") if s]
     b = [s for s in prefix.replace("\\", "/").split("/") if s not in ("", ".")]
     return bool(b) and a[:len(b)] == b
@@ -109,7 +109,7 @@ def _under(path: str, prefix: str) -> bool:
 
 def _touches(pr: dict, prefixes: list[str]) -> bool:
     files = pr.get("files")
-    return any(_under(f.get("path", ""), p) for f in (files if isinstance(files, list) else [])
+    return any(under_path(f.get("path", ""), p) for f in (files if isinstance(files, list) else [])
                if isinstance(f, dict) for p in prefixes)
 
 
