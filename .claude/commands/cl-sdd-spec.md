@@ -3,7 +3,7 @@
 Draft or refine a complete Feature Spec (`Appendix B`), Acceptance Criteria Checklist (`Appendix C`), and Test Plan (`Appendix D`) from an approved `INTAKE` entry (`Appendix A`).
 
 ## Mandatory Checks Before Requesting Gate 1 Sign-Off
-1. Verify `Risk Tier *` (`Tier 1` / `Tier 2` / `Tier 3`) and `Work Classification *` (`New Feature` / `Enhancement` / `Legacy Characterization` / `Security Containment or CVE` / `Defect or Hotfix`).
+1. Verify `Risk Tier *` (`Tier 1` / `Tier 2` / `Tier 3`) and `Work Classification *` (`New Feature` / `Enhancement` / `Legacy Characterization` / `Security Containment / CVE` / `Defect or Hotfix`).
 2. If modifying untested legacy code, split into a `Legacy Characterization` spec first.
 3. Confirm every referenced ADR in `docs/adr/` is `Accepted` and current.
 4. Define `Context Manifest & Token Budget *` (exact file globs, contracts, and ADRs allowed in `BUILD`).

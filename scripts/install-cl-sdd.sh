@@ -41,7 +41,7 @@ for f in CLAUDE.md AGENTS.md cl-sdd.config.yaml CODEOWNERS \
          docs/adr/0001-adopt-cl-sdd-v1.3.md \
          docs/framework/closed-loop-spec-driven-development-framework-v1.3.md \
          docs/framework/closed-loop-spec-driven-development-framework-v1.3.docx \
-         scripts/new-spec.sh scripts/run-tier.sh; do
+         scripts/new-spec.sh scripts/run-suite.sh; do
   copy_if_absent "$f"
 done
 for f in "$SOURCE_ROOT"/.claude/commands/*.md "$SOURCE_ROOT"/docs/templates/*.md; do
@@ -49,12 +49,12 @@ for f in "$SOURCE_ROOT"/.claude/commands/*.md "$SOURCE_ROOT"/docs/templates/*.md
 done
 
 # Empty working folders; .gitkeep lets git commit them.
-for d in specs tests/tier1-fast tests/tier2-integration tests/tier3-e2e; do
+for d in specs tests/fast tests/integration tests/e2e; do
   mkdir -p "$TARGET_REPO/$d"
   [ -n "$(ls -A "$TARGET_REPO/$d")" ] || touch "$TARGET_REPO/$d/.gitkeep"
 done
 
-chmod +x "$TARGET_REPO/scripts/new-spec.sh" "$TARGET_REPO/scripts/run-tier.sh" 2>/dev/null || true
+chmod +x "$TARGET_REPO/scripts/new-spec.sh" "$TARGET_REPO/scripts/run-suite.sh" 2>/dev/null || true
 
 if [ ${#SKIPPED[@]} -gt 0 ]; then
   echo "Kept your existing versions of:"

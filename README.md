@@ -49,10 +49,10 @@ INTAKE ──▶ SPEC ──▶ BUILD ──▶ VERIFY ──▶ ACCEPT ──�
 | Gate | Accountable Signer | Core Question Answered |
 | :--- | :--- | :--- |
 | **Gate 1 — Spec** | Product Owner (+ InfoSec for Tier 1) | Is the spec complete, bounded, and testable enough that a builder who never speaks to the author can implement it? |
-| **Gate 2 — Build** | Tech Reviewer | Is the diff complete against the spec, backed by Tier 1/2 tests, Security Fitness Functions, and zero unapproved scope? |
+| **Gate 2 — Build** | Tech Reviewer | Is the diff complete against the spec, backed by green fast and integration suites, Security Fitness Functions, and zero unapproved scope? |
 | **Gate 3 — Verify** | Tech Reviewer (on Blind Verifier evidence) | Did an **independent, blind Verifier** prove every acceptance criterion and run adversarial tests with zero Sev-1/2 defects? |
 | **Gate 4 — Accept** | Product Owner | Did the Product Owner personally exercise the live feature in a realistic environment against every criterion? |
-| **Gate 5 — Release** | Product Owner (+ Compliance for Tier 1) | Is Tier 3 green, rollback rehearsed, monitoring live, flag TTL set, and the automated CAB bundle archived? |
+| **Gate 5 — Release** | Product Owner (+ Compliance for Tier 1) | Is the E2E suite green, rollback rehearsed, monitoring live, flag TTL set, and the automated CAB bundle archived? |
 
 ---
 
@@ -73,24 +73,25 @@ INTAKE ──▶ SPEC ──▶ BUILD ──▶ VERIFY ──▶ ACCEPT ──�
 │   └── SPEC-018-password-reset/       # Worked end-to-end reference example
 ├── scripts/
 │   ├── install-cl-sdd.sh              # Drop-in installer for existing repositories
+│   ├── build-docx.py                  # Regenerates the framework .docx from the .md master
 │   ├── new-spec.sh                    # One-command spec & GRC folder generator
-│   └── run-tier.sh                    # Runs a test tier using the command in cl-sdd.config.yaml
+│   └── run-suite.sh                   # Runs a test suite (fast / integration / e2e) using the command in cl-sdd.config.yaml
 ├── specs/                             # Active & completed specs (one folder per SPEC-###)
 └── tests/
-    ├── tier1-fast/                    # Unit & fast integration tests (every commit)
-    ├── tier2-integration/             # Contract & cross-component tests (Gate 3)
-    └── tier3-e2e/                     # Full E2E regression & fitness functions (Gate 5)
+    ├── fast/                          # Unit & fast integration tests (every commit)
+    ├── integration/                   # Contract & cross-component tests (Gate 3)
+    └── e2e/                           # Full E2E regression & fitness functions (Gate 5)
 ```
 
 ### What CI enforces today
 
 `cl-sdd-gates.yml` runs on every pull request to `main` and nightly:
 
-* **Gate 2:** fails a PR whose title or branch carries no `SPEC-###` / `SEC-HOTFIX-###` ID, warns when harness files change, and runs Tier 1.
-* **Gate 3:** runs Tier 2 in a fresh job with no persisted credentials. Policy-as-Code and AgBOM checks are a **placeholder step**: wire in your own SAST, secrets, SBOM and digest tools.
-* **Gate 5 / nightly:** runs Tier 3.
+* **Gate 2:** fails a PR whose title or branch carries no `SPEC-###` / `SEC-HOTFIX-###` ID, warns when harness files change, and runs the fast suite.
+* **Gate 3:** runs the integration suite in a fresh job with no persisted credentials. Policy-as-Code and AgBOM checks are a **placeholder step**: wire in your own SAST, secrets, SBOM and digest tools.
+* **Gate 5 / nightly:** runs the E2E suite.
 
-Each tier runs the `test_bed` command from `cl-sdd.config.yaml` and is skipped while its folder is empty. Human sign-offs (Gates 1, 4, 5) live in `Appendix H` and are not automated.
+Each suite runs its `test_bed` command from `cl-sdd.config.yaml` and is skipped while its folder is empty. *Tier 1–3* always means **risk tier**; test suites are always called **fast**, **integration** and **E2E**. Human sign-offs (Gates 1, 4, 5) live in `Appendix H` and are not automated.
 
 ---
 

@@ -7,5 +7,5 @@ Execute the two-stage **Containment-First Vulnerability Loop** (Section 14.7, pa
 2. **Stage 2 — Fast-Track Hotfix (`SEC-HOTFIX-###`):**
    * Create an urgent `Appendix J` / `Appendix A` record (`Work Classification: Security Containment / CVE`).
    * **Exploit Reproduction First:** Write and commit a failing test demonstrating the vulnerability before applying any fix.
-   * Patch the code or pinned dependency, prove the exploit test and Tier 1–3 suites pass, and prepare for blind `VERIFY` (Gate 3).
+   * Patch the code or pinned dependency, prove the exploit test and the fast, integration and E2E suites pass, and prepare for blind `VERIFY` (Gate 3).
    * Draft an `ADR` (`Appendix F`) and `Security Fitness Function` update to prevent recurrence.

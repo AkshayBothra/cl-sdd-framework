@@ -11,7 +11,7 @@ AI coding agents generate implementation code far faster than humans can manuall
 This repository adopts **CL-SDD v1.3** as its mandatory development, verification, security containment, and release governance framework:
 1. Every change requires an approved `SPEC-###` (Gate 1) before `BUILD` begins (`Principle P1`).
 2. Builder and Verifier agents execute in separate, isolated contexts (`Principle P3`).
-3. Tests accumulate permanently across `tier1-fast`, `tier2-integration`, and `tier3-e2e` (`Principle P4`).
+3. Tests accumulate permanently across the `fast`, `integration`, and `e2e` suites (`Principle P4`).
 4. Gate rigor, Policy-as-Code checks, and runtime sandbox controls scale by `Risk Tier (Tiers 1–3)`.
 
 ## Alternatives Considered

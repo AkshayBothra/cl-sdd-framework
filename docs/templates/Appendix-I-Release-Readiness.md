@@ -5,13 +5,13 @@
 | **Release ID / contents \*** | `REL-{{DATE}} — {{SPEC_ID}}` |
 | **Release window \*** | `[Agreed release window]` |
 | **Feature flags** | `[Flag name — default off; owner; mandatory TTL date]` |
-| **Tier 3 run reference \*** | `[Green Tier 3 E2E suite run ID]` |
+| **E2E suite run reference \*** | `[Green E2E suite run ID]` |
 | **CAB Evidence Bundle \*** | `[CAB-REL-{{DATE}} — sha256 digest]` |
 | **Rollback rehearsal evidence \*** | `[Staging rehearsal date, method, and recovery time]` |
 | **Gate 5 signer / date \*** | `[Product Owner] — {{DATE}}` |
 
 ## Pre-Release Verification Checklist
-- [ ] Full E2E regression suite (Tier 3) green.
+- [ ] Full E2E suite green.
 - [ ] All included specs have Gates 1–4 signed in `Appendix H`.
 - [ ] Rollback plan written AND rehearsed (flag-off, previous-version redeploy, Expand-and-Contract check).
 - [ ] Data migration (if any) tested on production-like data with lock-time check passed.

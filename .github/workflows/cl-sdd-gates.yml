@@ -4,19 +4,20 @@ on:
   pull_request:
     branches: [ main ]
   schedule:
-    # Nightly Tier 3 Full E2E Regression Run
+    # Nightly full E2E suite run
     - cron: '0 2 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Each tier runs the command configured under test_bed.* in cl-sdd.config.yaml.
-# A tier with no test files yet (only .gitkeep) is skipped, not failed.
+# Each suite runs the command configured under test_bed.* in cl-sdd.config.yaml.
+# A suite with no test files yet (only .gitkeep) is skipped, not failed.
+# Note: "Tier 1-3" in CL-SDD means risk tier; test suites are fast / integration / e2e.
 
 jobs:
   gate2-spec-and-policy-checks:
-    name: Gate 2 — Spec Contract, Harness Integrity & Tier 1 Fast Suite
+    name: Gate 2 — Spec Contract, Harness Integrity & Fast Suite
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
     steps:
@@ -48,11 +49,11 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Run Tier 1 Fast Suite
-        run: ./scripts/run-tier.sh tier1
+      - name: Run Fast Suite
+        run: ./scripts/run-suite.sh fast
 
   gate3-blind-verifier-and-integration:
-    name: Gate 3 — Isolated Verifier Context & Tier 2 Integration
+    name: Gate 3 — Isolated Verifier Context & Integration Suite
     needs: gate2-spec-and-policy-checks
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
@@ -66,8 +67,8 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Run Tier 2 Integration & Contract Suite
-        run: ./scripts/run-tier.sh tier2
+      - name: Run Integration & Contract Suite
+        run: ./scripts/run-suite.sh integration
 
       - name: Policy-as-Code & AgBOM Checks (placeholder — wire in your tools)
         run: |
@@ -75,8 +76,8 @@ jobs:
           # Plug in SAST (Semgrep/CodeQL), Secrets (Gitleaks), SBOM (Syft),
           # Appendix H traceability checks and AgBOM digest verification here.
 
-  tier3-nightly-regression:
-    name: Gate 5 / Nightly — Full Tier 3 E2E Regression Suite
+  e2e-nightly-regression:
+    name: Gate 5 / Nightly — Full E2E Suite
     runs-on: ubuntu-latest
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     steps:
@@ -86,5 +87,5 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Run Full Tier 3 E2E Bed
-        run: ./scripts/run-tier.sh tier3
+      - name: Run Full E2E Suite
+        run: ./scripts/run-suite.sh e2e

@@ -39,7 +39,7 @@ By **Akshay Bothra** · Version 1.3 · Licensed [CC BY 4.0](https://creativecomm
   - [6.1  Every spec carries its test plan](#61--every-spec-carries-its-test-plan)
   - [6.2  Who writes which tests](#62--who-writes-which-tests)
   - [6.3  The bed is cumulative — the growth rules](#63--the-bed-is-cumulative--the-growth-rules)
-  - [6.4  Tier the suite so it can actually run](#64--tier-the-suite-so-it-can-actually-run)
+  - [6.4  Split the bed into three suites so it can actually run](#64--split-the-bed-into-three-suites-so-it-can-actually-run)
   - [6.5  Coverage is tracked per feature area, not as one number](#65--coverage-is-tracked-per-feature-area-not-as-one-number)
   - [6.6  Flaky tests: quarantine, never ignore](#66--flaky-tests-quarantine-never-ignore)
   - [6.7  Test data and environments](#67--test-data-and-environments)
@@ -335,13 +335,13 @@ A spec is incomplete without its test plan (Appendix D), written at SPEC time an
 
 5\.  Retire obsolete tests cleanly. When a feature or flag is formally sunsetted via a Cleanup Spec (Section 9) and logged under Removed / deprecated in Appendix N, archive its obsolete tests in the same commit with the spec ID. Never leave dead-flag tests running indefinitely or delete tests silently without an Appendix N record.
 
-### 6.4  Tier the suite so it can actually run
+### 6.4  Split the bed into three suites so it can actually run
 
-| Tier | Contents | Runs | Target |
+| Suite | Contents | Runs | Target |
 |---|---|---|---|
-| Tier 1 — Fast suite | Unit tests and fast integration tests | On every change / every commit or agent build | Minutes. A red Tier 1 stops the build; nothing proceeds on a red fast suite. |
-| Tier 2 — Integration suite | Cross-component and service integration tests | On every merge to the main branch and before verification | Tens of minutes. Must be green for Gate 3. |
-| Tier 3 — Full E2E regression suite | All E2E journeys plus the full bed | Before every release (Gate 5) and on a scheduled nightly run | Green in full for release. Runtime is tracked as a metric; if it grows too slow to run, that is a loop-health defect to fix, not a reason to run it less. |
+| Fast suite | Unit tests and fast integration tests | On every change / every commit or agent build | Minutes. A red fast suite stops the build; nothing proceeds on a red fast suite. |
+| Integration suite | Cross-component and service integration tests | On every merge to the main branch and before verification | Tens of minutes. Must be green for Gate 3. |
+| E2E suite (full regression) | All E2E journeys plus the full bed | Before every release (Gate 5) and on a scheduled nightly run | Green in full for release. Runtime is tracked as a metric; if it grows too slow to run, that is a loop-health defect to fix, not a reason to run it less. |
 
 ### 6.5  Coverage is tracked per feature area, not as one number
 
@@ -358,7 +358,7 @@ A single global coverage percentage hides exactly the gaps that matter. Track co
 
 - **Seeded and deterministic:** tests run on known seed data with known expected results. A test whose outcome depends on the time of day, live external data, or run order is a defect in the test.
 - **Resettable:** every run can reset the environment to the seed state. Tests never depend on a previous test's leftovers.
-- **Defined environments:** name the environments (for example: local, CI, staging/production-like, production) and state which tiers run where. Verification (Gate 3) runs in a production-like environment; acceptance (Gate 4) uses the real feature in a realistic environment.
+- **Defined environments:** name the environments (for example: local, CI, staging/production-like, production) and state which suites run where. Verification (Gate 3) runs in a production-like environment; acceptance (Gate 4) uses the real feature in a realistic environment.
 - **Secrets and personal data:** test data is synthetic. Real credentials and real personal data never enter the test bed.
 
 > **Rule:** A feature is not done until its tests are in the bed and the full suite is green. Not 'tests written', not 'tests pass locally' — in the bed, in the shared run, green, with evidence attached to the traceability matrix.
@@ -466,7 +466,7 @@ Measure the loop, not the output volume. Ten metrics (six core flow metrics plus
 |---|---|---|---|
 | Spec amendment rate | Amendments per spec, and % of specs amended after Gate 1 | Low and stable; most amendments early (SPEC/BUILD), few after VERIFY | Spec quality and intake clarity — authors are guessing at needs, or criteria are not testable. |
 | Verification escape rate | Defects found at ACCEPT or in production that VERIFY should have caught, per release | Near zero for severity-1/2; trend falling | Verifier independence and adversarial testing — is the verifier blind? Is it testing behaviour or re-reading the build? |
-| Regression suite health | Pass rate, flake rate, Tier 3 runtime, quarantined-test count and age | Pass rate 100% on gating runs; flake rate under ~1%; no quarantine older than one cycle | Test-bed discipline (Section 6.6) and environment determinism. |
+| Regression suite health | Pass rate, flake rate, E2E suite runtime, quarantined-test count and age | Pass rate 100% on gating runs; flake rate under ~1%; no quarantine older than one cycle | Test-bed discipline (Section 6.6) and environment determinism. |
 | Release cadence | Releases per period that reached 'release done' | Steady, small releases at the agreed window | Batching creep — specs being bundled, gates becoming bottlenecks. |
 | Spec-to-release time | Elapsed time from Gate 1 sign-off to release done, per spec | Falling or stable; human wait time (acceptance, sign-offs) visible as a separate component | Where time actually sits — usually waiting on scarce human judgment, which argues for smaller specs, not more builders. |
 | ADR freshness | ADRs past review date, contradicted, or stale, as a count and % of total | Zero contradicted; stale count addressed at every ADR review | ADR cadence (Section 7.3) and Gate 1 checks. |
@@ -494,7 +494,7 @@ Adopt these four elements first, completely, before adding anything else. Partia
 ### 12.2  Full adoption adds
 
 - The full metrics set (Section 11) reviewed at every loop review.
-- Tiered suite targets and per-feature-area coverage tracking (Sections 6.4–6.5).
+- Fast / integration / E2E suite targets and per-feature-area coverage tracking (Sections 6.4–6.5).
 - Formal ADR review cadence and freshness metric (Section 7.3).
 - Staged/canary rollout with pre-agreed expansion and abort criteria (Section 9).
 - Backstop sampling: the human reviewer spot-checks verifications and audits the bed and ADRs on a schedule (Section 5).
@@ -557,7 +557,7 @@ Applying identical human ceremony to every micro-spec creates a review bottlenec
 - **Tier 2 — Standard Business Logic:** Customer-facing features, core domain APIs, and stateful workflows that do not touch restricted data or regulated decision models.
 - **Tier 1 — Regulated / High Blast Radius:** Restricted data (PII, PCI, PHI), authentication and authorization, financial ledgers and payments, shared core schemas, and regulated AI/ML decision systems (e.g., SR 11-7, EU AI Act high-risk, HIPAA, DORA).
 
-| Control / Gate | Tier 3 (Low Risk) | Tier 2 (Standard) | Tier 1 (Regulated / Critical) |
+| Control / Gate | Tier 3 (Low Risk / Reversible) | Tier 2 (Standard Business Logic) | Tier 1 (Regulated / High Blast Radius) |
 |---|---|---|---|
 | **Gate 1 — Spec** | Product owner (or delegated Tech Lead) signs. | Product owner signs; ADRs confirmed current. | Product owner plus InfoSec / Compliance sign-off on threat model and regulatory controls. |
 | **Gate 2 — Build** | Automated policy checks + Tech Reviewer async diff check. | Automated policy checks + Tech Reviewer signs Gate 2. | Automated policy checks + mandatory two-person or senior architect review on diff and contracts. |
@@ -581,7 +581,7 @@ Manual architecture and security review boards cannot keep pace with agent-gener
 
 Agents operating inside a multi-hundred-service enterprise fail when context is implicit or legacy behavior is undocumented. Three structural additions protect shared enterprise estates:
 
-- **Machine-Readable Interface Contracts:** Any spec that exposes, consumes, or modifies an API, event stream, or shared table must reference versioned contract schemas (OpenAPI, AsyncAPI, GraphQL, Avro/Protobuf) in Appendix B. Contract compatibility tests run automatically in Tier 2 integration suites so parallel specs cannot silently break downstream consumers.
+- **Machine-Readable Interface Contracts:** Any spec that exposes, consumes, or modifies an API, event stream, or shared table must reference versioned contract schemas (OpenAPI, AsyncAPI, GraphQL, Avro/Protobuf) in Appendix B. Contract compatibility tests run automatically in the integration suite so parallel specs cannot silently break downstream consumers.
 - **Architectural Fitness Functions:** Enterprise ADRs (Section 7) are backed by executable fitness functions in the test bed that fail the build if an agent violates structural invariants — such as prohibited cross-domain database reads, missing structured audit events, or exceeded latency budgets.
 - **Brownfield Legacy Characterization Track:** When an intake item modifies legacy code lacking automated test coverage, work is split into two sequential specs: (a) a Characterization Spec (WORK-TYPE: Legacy Characterization) where the Builder Agent captures current production inputs/outputs as characterization tests, verified against unmodified staging behavior and locked into the test bed at Gate 3; followed by (b) the functional Change Spec executed only after the characterization baseline is green.
 
@@ -614,8 +614,8 @@ Enterprises stall when existing roles lack a clear landing zone or Finance loses
 When multiple teams run parallel CL-SDD loops against a shared enterprise platform:
 
 - **Preserve Single-Spec Loops:** Each spec still passes Gates 1–4 independently (one spec, one loop). Teams never merge unverified specs into a shared integration branch to 'test them together later'.
-- **Release Train Assembly & Integration Gate:** Specs scheduled for a shared release window declare cross-spec dependencies in Appendix B and merge sequentially onto a release candidate branch where the full Tier 3 E2E Regression Suite and cross-service contract suite run in full prior to Gate 5.
-- **Automated CAB Packet (Zero-Meeting Change Approval):** At Gate 5, CI automatically assembles the signed Gate 1–4 attestations, Tier 3 green run ID, Policy-as-Code scan summary, rehearsed rollback log, and named OBSERVE owner into an immutable CAB Evidence Bundle (Appendix O). Releases with a complete bundle qualify for Standard Pre-Approved Change execution without manual Change Advisory Board delays.
+- **Release Train Assembly & Integration Gate:** Specs scheduled for a shared release window declare cross-spec dependencies in Appendix B and merge sequentially onto a release candidate branch where the full E2E suite and cross-service contract suite run in full prior to Gate 5.
+- **Automated CAB Packet (Zero-Meeting Change Approval):** At Gate 5, CI automatically assembles the signed Gate 1–4 attestations, green E2E suite run ID, Policy-as-Code scan summary, rehearsed rollback log, and named OBSERVE owner into an immutable CAB Evidence Bundle (Appendix O). Releases with a complete bundle qualify for Standard Pre-Approved Change execution without manual Change Advisory Board delays.
 
 ### 14.7  Security Controls & Vulnerability Containment
 
@@ -631,14 +631,14 @@ Application-level scans (SAST, DAST, secrets, and SBOM in Section 14.2) validate
 **B.** Production Vulnerability Containment & Remediation Loop (OBSERVE → INTAKE):
 
 - **Stage 1 — Immediate Edge & Identity Containment (Minutes, Pre-Patch):** When continuous SBOM monitoring, runtime telemetry, or external threat intelligence detects an active exploit or critical CVE, contain blast radius in minutes before writing a patch: (1) flip the spec's Feature-Flag Kill Switch (Appendix I) off to isolate vulnerable endpoints immediately; (2) deploy an automated WAF / API-gateway virtual patching rule blocking the exploit vector; and (3) trigger Compromised Identity Quarantine — immediately revoking active OAuth/OIDC tokens and freezing container filesystems for forensic capture rather than blindly restarting instances.
-- **Stage 2 — Fast-Track Security Hotfix Spec (SEC-HOTFIX-###):** Raise an urgent INTAKE entry (Work Classification: Security Containment / CVE) that bypasses standard backlog ranking. The Builder Agent must first commit a failing exploit-reproduction test proving the vulnerability exists, apply the patch or dependency upgrade, prove the exploit test passes alongside the full Tier 1–3 regression bed at Gate 3, and update the governing ADR (Appendix F) and Security Fitness Functions within 48 hours of closing OBSERVE so no future agent can re-introduce the vulnerability class.
+- **Stage 2 — Fast-Track Security Hotfix Spec (SEC-HOTFIX-###):** Raise an urgent INTAKE entry (Work Classification: Security Containment / CVE) that bypasses standard backlog ranking. The Builder Agent must first commit a failing exploit-reproduction test proving the vulnerability exists, apply the patch or dependency upgrade, prove the exploit test passes alongside the full fast, integration and E2E suites at Gate 3, and update the governing ADR (Appendix F) and Security Fitness Functions within 48 hours of closing OBSERVE so no future agent can re-introduce the vulnerability class.
 
 | Control Domain & Standard | Enforced Mechanism | Verification & Audit Evidence |
 |---|---|---|
 | **Agentic Runtime & Tools (OWASP ASI01–ASI10)** | MicroVM sandboxes (Firecracker/Kata), read-only rootfs, semantic firewall on MCP/intake inputs, SHA-256 pinned AgBOM. | Verifier sandbox & AgBOM digest recorded in Appendix E & Appendix O before Gate 3. |
 | **Network & Identity Boundary (NIST SC-7, AC-6)** | Default-deny egress NetworkPolicy / FQDN allowlist; SPIFFE/WIF ephemeral proxy credentials (zero secrets in context). | Egress & credential isolation attestation verified in Appendix E; zero-secret scan in CI. |
 | **Supply Chain & Build Integrity (SLSA Level 3)** | Hermetic builds, signed SBOM + AgBOM, immutable OIDC/SLSA attestations stored in WORM audit buckets. | Cryptographic provenance digest logged in Appendix H.2 and Appendix O. |
-| **Active CVE & Runtime Defense (NIST SI-4)** | Feature-flag kill switch, WAF virtual patch, OAuth/OIDC revocation + forensic freeze, failing exploit test first. | Containment actions logged in Appendix L; exploit regression test committed to Tier 1/2 bed. |
+| **Active CVE & Runtime Defense (NIST SI-4)** | Feature-flag kill switch, WAF virtual patch, OAuth/OIDC revocation + forensic freeze, failing exploit test first. | Containment actions logged in Appendix L; exploit regression test committed to the fast or integration suite. |
 
 > **Rule:** Contain first, patch second — never wait for a full build cycle to isolate an active exploit, and never close a security hotfix without a failing exploit reproduction test and an updated security fitness function.
 
@@ -669,8 +669,8 @@ Copy each template, rename it with its ID, and fill every field. Guidance in the
 | Risk if not solved | What gets worse, and how fast. | Locked-out users abandon accounts; support load grows with the user base |
 | Risk of doing it | Delivery or product risk of the change itself (security, migration, dependency). | Account-recovery flows are a common attack target — security review required |
 | Size class \* | T-shirt size for queue planning only (S/M/L) — not an estimate or commitment. | M |
-| Risk Tier \* | Tier 1 (Regulated / Critical) / Tier 2 (Standard) / Tier 3 (Low Risk) per Section 14.1. | Tier 1 (Regulated / Critical) |
-| Work Classification \* | New Feature / Enhancement / Legacy Characterization / Security Containment or CVE / Defect or Hotfix (Sections 14.3 & 14.7). | Enhancement |
+| Risk Tier \* | Tier 1 (Regulated / High Blast Radius) / Tier 2 (Standard Business Logic) / Tier 3 (Low Risk / Reversible) per Section 14.1. | Tier 1 (Regulated / High Blast Radius) |
+| Work Classification \* | New Feature / Enhancement / Legacy Characterization / Security Containment / CVE / Defect or Hotfix (Sections 14.3 & 14.7). | Enhancement |
 | Priority score / rank \* | Rank against the current backlog by value and risk, set at intake review. | Rank 3 of 12 |
 | Decision \* | Accept for spec / Defer (with revisit date) / Reject (with reason). | Accept for spec |
 | Decided by / date \* | Product owner name and date. | \[Name\] — 2026-12-02 |
@@ -700,7 +700,7 @@ Copy each template, rename it with its ID, and fill every field. Guidance in the
 | Security Fitness Functions | Blocking code-level invariants enforced before Gate 2 (tenant-ID authz filters, parameterized queries, output encoding, crypto allowlists). | SEC-FF-01 (CSPRNG + salted hash only); SEC-FF-04 (Tenant-scoped session invalidation) |
 | Dependencies | Systems, teams, data, or external services this depends on, and their state. | Transactional email service (already in use for signup) |
 | ADRs touched \* | ADR numbers this spec relies on or is constrained by — each confirmed Accepted and current at Gate 1. | ADR-0007 (token handling); ADR-0011 (email provider) |
-| Interface Contracts | Versioned OpenAPI, AsyncAPI, GraphQL, or data schemas touched and validated in Tier 2 suites. | account-auth-api v1.4.0 (OpenAPI) |
+| Interface Contracts | Versioned OpenAPI, AsyncAPI, GraphQL, or data schemas touched and validated in the integration suite. | account-auth-api v1.4.0 (OpenAPI) |
 | Context Manifest & Token Budget \* | Explicit allowlist of target modules, ADRs, and contracts mounted into the Builder sandbox, plus max token/compute ceiling (Section 14.8). | src/auth/\*\*, ADR-0007, ADR-0011, account-auth-api v1.4.0 \| Budget: 150k tokens |
 | Domain Overlay Profile | Optional specialized compliance overlay: None / Data-Pipeline / DORA-Resilience / Vendor-Drop (Section 14.8). | DORA-Resilience (fault-injection + EU data residency check) |
 | Max Agent Retry Budget \* | Maximum Builder↔Verifier defect cycles before automatic escalation to a human architect (Section 14.4). | 2 cycles (Tier 1 cap) |
@@ -756,7 +756,7 @@ Copy each template, rename it with its ID, and fill every field. Guidance in the
 | Negative cases \* | Invalid/abusive input, expected error behaviour, criterion served. | Reset requested for unregistered email — same confirmation shown, no email sent — AC1 |
 | Adversarial tests (verifier) | Added by the verifier at VERIFY — leave this section for them; the builder does not pre-fill it. | \[Verifier adds: token guessing, link forwarding to another account, replay after password change\] |
 | Test data \* | Seed data set ID, how it is created, how the environment resets. | Seed set SEED-ACCOUNTS-02; reset by re-running the seed script |
-| Environments / tiers \* | Which tests run in Tier 1 / 2 / 3 and in which environment. | Unit → Tier 1; Integration → Tier 2; E2E → Tier 3 (production-like) |
+| Environments / suites \* | Which tests run in the fast, integration and E2E suites, and in which environment. | Unit → fast suite; Integration → integration suite; E2E → E2E suite (production-like) |
 | Entry into the bed \* | Confirmation and date that these tests were committed to the permanent suite, with the suite location. | Added to regression suite 2026-12-04 — suite path / run ID: \[reference\] |
 
 ## Appendix E  Verification Report Template
@@ -770,7 +770,7 @@ Copy each template, rename it with its ID, and fill every field. Guidance in the
 | Environment \* | Environment and build/version verified, seed data used. | Production-like staging, build \[version\], SEED-ACCOUNTS-02 |
 | Result per criterion \* | For each AC#: Pass / Fail, the test(s) run, and the evidence (run output, screenshot, log reference). One row per criterion — copy Appendix C.2. | AC1 Pass — E2E-PR-01 run \[link\]; AC3 Fail — see DEF-01 |
 | Adversarial tests run \* | Each adversarial test added, its result, and what it was trying to break. | Token replay after successful reset — correctly rejected — Pass |
-| Full test-bed result \* | Tier results for the shared suite run: Tier 1 / 2 / 3 pass counts and run reference. | T1 412/412; T2 138/138; T3 96/97 (1 known flaky, quarantined QT-09) |
+| Full test-bed result \* | Results for the shared run: fast / integration / E2E pass counts and run reference. | Fast 412/412; Integration 138/138; E2E 96/97 (1 known flaky, quarantined QT-09) |
 | Policy-as-Code Gate Results \* | Automated SAST, DAST, secrets, SBOM/license, and IaC scan outcomes required before Gate 3 (Section 14.2). | SAST Pass; Secrets Pass; SBOM Pass; IaC Pass (0 critical/high) |
 | Verifier Sandbox Isolation Confirmed \* | Y/N confirmation that Verifier executed in an isolated container with builder reasoning/logs stripped (P3 & Section 14.4), plus model/prompt hashes. | Y — sandbox ver-018; model: verifier-v2 (prompt sha:4c1e) |
 | AgBOM & MCP Digest Verification \* | SHA-256 digest verification of all MCP servers, skills, and hooks used during BUILD/VERIFY, plus semantic firewall status (Section 14.7). | AgBOM sha256:3b91f0... (all MCP tools pinned; 0 prompt-injection flags) |
@@ -802,7 +802,7 @@ Copy each template, rename it with its ID, and fill every field. Guidance in the
 
 **☐**   Every acceptance criterion is implemented and mapped in the traceability matrix.
 
-**☐**   Builder tests for every criterion are committed to the test bed; Tier 1 and Tier 2 suites are green.
+**☐**   Builder tests for every criterion are committed to the test bed; fast and integration suites are green.
 
 **☐**   Independent verification passed (Gate 3) with evidence attached per criterion.
 
@@ -810,7 +810,7 @@ Copy each template, rename it with its ID, and fill every field. Guidance in the
 
 **☐**   Any deviation from the spec was handled by an approved amendment — none is undocumented.
 
-☐   Policy-as-Code scans (SAST, DAST, secrets, SBOM, IaC), Security Fitness Functions, and AgBOM digest verification passed (Tier 1/2).
+☐   Policy-as-Code scans (SAST, DAST, secrets, SBOM, IaC), Security Fitness Functions, and AgBOM digest verification passed (Tier 1/2 specs).
 
 ### G.2  Feature done
 
@@ -828,7 +828,7 @@ Copy each template, rename it with its ID, and fill every field. Guidance in the
 
 **☐**   All G.2 items complete for every spec in the release.
 
-**☐**   Release gate passed and signed (Gate 5) before go-live; full E2E regression suite (Tier 3) green.
+**☐**   Release gate passed and signed (Gate 5) before go-live; full E2E suite green.
 
 **☐**   Rollback tested; monitoring and alerts live; staged rollout completed per the agreed criteria.
 
@@ -836,7 +836,7 @@ Copy each template, rename it with its ID, and fill every field. Guidance in the
 
 **☐**   Anything surfaced in observation converted into backlog entries, bug specs, or amendments.
 
-☐   Automated CAB Evidence Bundle archived (Tier 1/2) and Feature-Flag TTL / Cleanup Spec scheduled (if flagged).
+☐   Automated CAB Evidence Bundle archived (Tier 1/2 specs) and Feature-Flag TTL / Cleanup Spec scheduled (if flagged).
 
 ## Appendix H  Traceability Matrix and Gate Sign-off Log
 
@@ -871,7 +871,7 @@ How to fill it: one row per criterion; a row is complete only when all six cells
 | Release window \* | The agreed window this release uses, or the signed exception. | Weekly window, Thu 10:00–12:00 |
 | Feature flags | Flag names, default state, owner, and mandatory TTL / Cleanup Spec target date (Section 9). | password-reset-v2 — off at deploy; release owner flips; TTL: 2026-12-23 (Cleanup Spec queued) |
 
-**☐**   Full E2E regression suite (Tier 3) green — run reference recorded below.
+**☐**   Full E2E suite green — run reference recorded below.
 
 **☐**   All included specs have Gates 1–4 signed in the sign-off log (Appendix H).
 
@@ -895,8 +895,8 @@ How to fill it: one row per criterion; a row is complete only when all six cells
 
 | Field | How to fill it | Example / placeholder |
 |---|---|---|
-| Tier 3 run reference \* | Link/ID of the green full-suite run. | \[Run reference\] |
-| CAB Evidence Bundle \* | Immutable release attestation link assembling Gates 1–4, Tier 3 run, Policy-as-Code scans, and Appendix O (Section 14.6). | CAB-REL-2026-12-09 (sha256:7d8e9a2b...) |
+| E2E suite run reference \* | Link/ID of the green full E2E suite run. | \[Run reference\] |
+| CAB Evidence Bundle \* | Immutable release attestation link assembling Gates 1–4, E2E suite run, Policy-as-Code scans, and Appendix O (Section 14.6). | CAB-REL-2026-12-09 (sha256:7d8e9a2b...) |
 | Rollback rehearsal evidence \* | Where and when the rollback was rehearsed, and its result. | Staging, 2026-12-08 — flag-off restored old flow in under 2 minutes |
 | Gate 5 signer / date \* | Product owner signature and date — before go-live. | \[Name\] — 2026-12-09 |
 
@@ -1001,11 +1001,11 @@ Attach one record per Tier 1 or Tier 2 spec (auto-populated from CI/CD metadata 
 | Field | How to fill it | Example / placeholder |
 |---|---|---|
 | GRC Record ID / Spec \* | GRC-SPEC-### linked to the governing spec and version. | GRC-SPEC-018 (links to SPEC-018 v1.1) |
-| Risk Tier \* | Tier 1 (Regulated / Critical) / Tier 2 (Standard) / Tier 3 (Low Risk) per Section 14.1. | Tier 1 (Regulated / Critical) |
-| Work Classification \* | New Feature / Enhancement / Legacy Characterization / Defect or Hotfix (Section 14.3). | Enhancement (follows completed SPEC-017 Characterization) |
+| Risk Tier \* | Tier 1 (Regulated / High Blast Radius) / Tier 2 (Standard Business Logic) / Tier 3 (Low Risk / Reversible) per Section 14.1. | Tier 1 (Regulated / High Blast Radius) |
+| Work Classification \* | New Feature / Enhancement / Legacy Characterization / Security Containment / CVE / Defect or Hotfix (Sections 14.3 & 14.7). | Enhancement (follows completed SPEC-017 Characterization) |
 | Data & Regulatory Scope \* | Data sensitivity class and applicable regulatory frameworks. | Restricted PII + Auth Credentials; SOC 2 CC8.1, PCI-DSS 6.3, DORA |
 | Regulatory Control Mapping | Specific regulatory & security control IDs (SOC 2, PCI, OWASP Agentic ASI01–ASI10, NIST SP 800-53 AC-6/SC-7/SI-4, SLSA L3) mapped to Acceptance Criteria (AC#). | SOC2-CC8.1 → AC1–AC2; PCI-6.3.2 → AC3; OWASP-ASI05/ASI06 & NIST SC-7/AC-6 → Sandbox/AgBOM |
-| Interface Contracts Touched | Versioned OpenAPI / AsyncAPI / Schema artifacts validated in Tier 2. | account-auth-api v1.4.0 (OpenAPI); auth-audit-event v1.1 (AsyncAPI) |
+| Interface Contracts Touched | Versioned OpenAPI / AsyncAPI / Schema artifacts validated in the integration suite. | account-auth-api v1.4.0 (OpenAPI); auth-audit-event v1.1 (AsyncAPI) |
 | Fitness Functions Enforced | Architectural invariant checks executed in the test bed for this spec. | FF-02 (No cross-domain DB read); FF-07 (Immutable audit event emitted) |
 | Policy-as-Code Gate Results \* | Pass/fail status and immutable scan references for SAST, DAST, Secrets, SBOM, and IaC. | SAST: Pass (#8812); Secrets: Pass (#8813); SBOM/License: Pass (#8814); IaC: Pass (#8815) |
 | Agent Provenance & Isolation \* | Builder & Verifier model IDs, prompt hashes, separate sandbox IDs, and retry cycle count. | Builder: claude-sonnet-4-6 (prompt sha:9f2a, sandbox: bld-018); Verifier: gemini-2.5-pro (prompt sha:4c1e, sandbox: ver-018, blind-verified); Cycles: 1 of 2 max |
@@ -1021,7 +1021,7 @@ Attach one record per Tier 1 or Tier 2 spec (auto-populated from CI/CD metadata 
 | Loop | INTAKE → SPEC → BUILD → VERIFY → ACCEPT → RELEASE → OBSERVE → INTAKE. No stage skipped; backward flow is normal. |
 | Gates | Five gates, five named signers, evidence before signature, none skippable, none retroactive. |
 | Roles | Humans decide (product owner signs Gates 1, 4, 5). Agents execute. Builder never verifies; verifier is blind to the build. |
-| Test bed | Every feature adds tests; every enhancement extends them; every bug earns a regression test. Tiered runs; flakes quarantined with a fix-or-delete deadline. |
+| Test bed | Every feature adds tests; every enhancement extends them; every bug earns a regression test. Fast, integration and E2E suites; flakes quarantined with a fix-or-delete deadline. |
 | ADRs | Significant decisions recorded in docs/adr/, binding until superseded. Contradiction = amend the feature or supersede the ADR — never drift. |
 | Done | Story / feature / release done, each with its checklist. No evidence in the traceability matrix, not done. |
 | Releases | One spec = one releasable unit. Flags with TTLs, fixed window, staged rollout, rehearsed rollback, Expand-and-Contract DB migrations, owned observation. |

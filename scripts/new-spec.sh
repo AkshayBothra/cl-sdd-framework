@@ -37,7 +37,7 @@ done
 
 case "$(echo "$TIER_IN" | tr '[:upper:]' '[:lower:]' | sed 's/^tier[ -]*//')" in
   1) TIER="Tier 1 (Regulated / High Blast Radius)" ;;
-  2) TIER="Tier 2 (Standard)" ;;
+  2) TIER="Tier 2 (Standard Business Logic)" ;;
   3) TIER="Tier 3 (Low Risk / Reversible)" ;;
   *) echo "Error: --tier must be 1, 2 or 3 (got: $TIER_IN)"; exit 1 ;;
 esac
@@ -46,7 +46,7 @@ case "$(echo "$TYPE_IN" | tr '[:upper:]' '[:lower:]')" in
   feature|"new feature")                                WORK_TYPE="New Feature" ;;
   enhancement)                                          WORK_TYPE="Enhancement" ;;
   legacy|"legacy characterization")                     WORK_TYPE="Legacy Characterization" ;;
-  security|cve|"security containment or cve"|"security containment / cve") WORK_TYPE="Security Containment / CVE" ;;
+  security|cve|"security containment / cve"|"security containment or cve") WORK_TYPE="Security Containment / CVE" ;;
   defect|hotfix|"defect or hotfix"|"defect / hotfix")   WORK_TYPE="Defect or Hotfix" ;;
   *) echo "Error: unknown --type: $TYPE_IN"; usage ;;
 esac

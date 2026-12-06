@@ -11,7 +11,7 @@
 | Spec / Release | Gate | Decision | Signer | Date | Evidence Reference | Immutable Attestation Hash |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `{{SPEC_ID}}` | `Gate 1 — Spec` | `Pending` | `[Product Owner]` | `{{DATE}}` | `Spec v1.0; App. C` | `[OIDC / SLSA Digest]` |
-| `{{SPEC_ID}}` | `Gate 2 — Build` | `Pending` | `[Tech Reviewer]` | `{{DATE}}` | `PR #; Tier 1/2` | `[OIDC / SLSA Digest]` |
+| `{{SPEC_ID}}` | `Gate 2 — Build` | `Pending` | `[Tech Reviewer]` | `{{DATE}}` | `PR #; fast + integration suites` | `[OIDC / SLSA Digest]` |
 | `{{SPEC_ID}}` | `Gate 3 — Verify` | `Pending` | `[Tech Reviewer]` | `{{DATE}}` | `VR-{{SPEC_ID}}` | `[OIDC / SLSA Digest]` |
 | `{{SPEC_ID}}` | `Gate 4 — Accept` | `Pending` | `[Product Owner]` | `{{DATE}}` | `Live acceptance` | `[OIDC / SLSA Digest]` |
 | `REL-{{DATE}}` | `Gate 5 — Release` | `Pending` | `[Product Owner]` | `{{DATE}}` | `App. I; CAB Bundle` | `[OIDC / SLSA Digest]` |

@@ -12,5 +12,5 @@
 | **Negative cases \*** | `[Invalid inputs, authz failures, dependency timeouts — AC#]` |
 | **Adversarial tests (verifier)** | `[Leave blank for Blind Verifier at VERIFY]` |
 | **Test data \*** | `[Synthetic seed dataset SEED-## and reset command]` |
-| **Environments / tiers \*** | `Unit -> Tier 1; Integration -> Tier 2; E2E -> Tier 3` |
+| **Environments / suites \*** | `Unit -> fast suite; Integration -> integration suite; E2E -> E2E suite` |
 | **Entry into the bed \*** | `[Date & suite path committed]` |
