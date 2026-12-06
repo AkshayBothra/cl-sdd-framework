@@ -294,7 +294,8 @@ def run_mutate(cfg: Config, spec_id: str, paths: list[str] | None = None,
 
 
 def cmd_mutate(argv: list[str]) -> int:
-    usage = "usage: cl-sdd mutate SPEC-### [--paths p ...] [--max N]"
+    usage = ("usage: cl-sdd mutate SPEC-### [--paths p ...] [--max N]\n"
+             "  --paths: files named must be imported by the test command, otherwise the canary stops the run")
     spec_id, paths, max_n = None, None, None
     i = 0
     try:

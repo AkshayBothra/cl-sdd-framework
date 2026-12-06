@@ -142,12 +142,19 @@ def test_bad_paths_exit_2(repo, bad):
     assert run_cli("--paths", bad) == 2
 
 
-def test_paths_override(repo):
+def test_paths_override(repo, capsys):
     (repo / "src/other.py").write_text("def g(a):\n    return a > 0\n", encoding="utf-8")
-    assert run_cli("--paths", "src/calc.py", "src/other.py") == 0
-    data = json.loads((repo / "specs/SPEC-001/verification/mutation.json").read_text("utf-8"))
-    assert {m["file"] for m in data["survived"]} == {"src/other.py"}
-    assert data["total"] > len(data["survived"])
+    assert run_cli() == 0  # default selection: src/** = calc.py + other.py
+    mj = repo / "specs/SPEC-001/verification/mutation.json"
+    default_total = json.loads(mj.read_text("utf-8"))["total"]
+    calc_n = len(generate_mutants((repo / "src/calc.py").read_text("utf-8")))
+    other_n = len(generate_mutants((repo / "src/other.py").read_text("utf-8")))
+    assert default_total == calc_n + other_n and other_n > 0
+    mj.unlink()
+    assert run_cli("--paths", "src/calc.py") == 0  # strict subset, includes an imported file
+    data = json.loads(mj.read_text("utf-8"))
+    assert data["total"] == calc_n < default_total
+    assert all(m["file"] == "src/calc.py" for m in data["survived"])
 
 
 def test_timeout_labelled(repo, monkeypatch, capsys):
