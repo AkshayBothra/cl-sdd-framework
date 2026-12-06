@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import __version__
-from .adapters import run_agent
+from .adapters import _IS_WINDOWS, _kill_tree, run_agent
 from .config import Config, ConfigError, load_config
 from .hashing import file_sha256
 from .spec import SpecError, load_spec
@@ -22,7 +22,7 @@ from .trace import SPEC_ID_RE
 from .workspace import WorkspaceError, build_workspace
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "verifier.md"
-SUITE_TIMEOUT_S = 1800
+SUITE_TIMEOUT_S = 1800  # module constant so tests can shorten it
 VERDICT_RE = re.compile(
     r"^(?:\*\*Verdict:?\*\*:?|Verdict:)[ \t]*(Pass|Fail)\b", re.MULTILINE)
 
@@ -42,6 +42,39 @@ def _rmtree(path: Path) -> None:
         shutil.rmtree(path, onerror=lambda f, p, e: _on_rm_error(f, p, e))
 
 
+def _suite_failed(code) -> bool:
+    return code is not None and code != 0
+
+
+def _run_one_suite(cmd: str, cwd: Path) -> tuple[int, str]:
+    """Run a shell command with a tree-killing timeout. Output goes to a temp file so a
+    surviving grandchild holding a pipe cannot block us."""
+    kwargs: dict = {}
+    if _IS_WINDOWS:
+        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs["start_new_session"] = True
+    with tempfile.TemporaryFile() as buf:
+        proc = subprocess.Popen(cmd, shell=True, cwd=cwd, stdin=subprocess.DEVNULL,
+                                stdout=buf, stderr=subprocess.STDOUT, **kwargs)
+        timed_out = False
+        try:
+            code = proc.wait(timeout=SUITE_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            _kill_tree(proc)
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                pass
+            code = -1
+        buf.seek(0)
+        output = buf.read().decode("utf-8", errors="replace")
+    if timed_out:
+        output += f"\nSUITE TIMED OUT after {SUITE_TIMEOUT_S}s (process tree killed)\n"
+    return code, output
+
+
 def _run_suites(cfg: Config, out_file: Path) -> dict[str, int | None]:
     results: dict[str, int | None] = {}
     chunks: list[str] = []
@@ -51,30 +84,37 @@ def _run_suites(cfg: Config, out_file: Path) -> dict[str, int | None]:
             results[name] = None
             chunks.append(f"== {name}: not configured (suite was NOT run) ==\n")
             continue
-        try:
-            proc = subprocess.run(cmd, shell=True, cwd=cfg.root, capture_output=True,
-                                  text=True, errors="replace", timeout=SUITE_TIMEOUT_S)
-            code, output = proc.returncode, proc.stdout + proc.stderr
-        except subprocess.TimeoutExpired as exc:
-            code = -1
-            output = f"TIMEOUT after {SUITE_TIMEOUT_S}s\n{exc.stdout or ''}"
+        code, output = _run_one_suite(cmd, cfg.root)
         results[name] = code
         chunks.append(f"== {name}: {cmd}\n{output}\n== {name} exit code: {code} ==\n")
     out_file.write_text("\n".join(chunks), encoding="utf-8", newline="\n")
     return results
 
 
+def _no_symlink_between(base: Path, path: Path) -> bool:
+    """True if path is inside base and neither it nor any component below base is a symlink."""
+    try:
+        rel = path.relative_to(base)
+    except ValueError:
+        return False
+    cur = base
+    for part in rel.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return False
+    return path.resolve().is_relative_to(base.resolve())
+
+
 def _copy_adversarial(ws: Path, dest: Path) -> None:
     """Copy regular files from ws/tests/adversarial into dest; skip symlinks and escapes."""
     src_root = ws / "tests" / "adversarial"
-    if not src_root.is_dir() or src_root.is_symlink():
+    if not src_root.is_dir() or not _no_symlink_between(ws, src_root):
         return
-    real_root = src_root.resolve()
     for dirpath, dirnames, filenames in os.walk(src_root, followlinks=False):
-        dirnames[:] = [d for d in dirnames if not (Path(dirpath) / d).is_symlink()]
+        dirnames[:] = [d for d in dirnames if _no_symlink_between(ws, Path(dirpath) / d)]
         for name in filenames:
             f = Path(dirpath) / name
-            if f.is_symlink() or not f.is_file() or not f.resolve().is_relative_to(real_root):
+            if not f.is_file() or not _no_symlink_between(ws, f):
                 continue
             target = dest / f.relative_to(src_root)
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -117,20 +157,26 @@ def verify(cfg: Config, spec_id: str, black_box: bool = False, keep: bool = Fals
             print(f"cl-sdd verify: verifier agent failed: {result.error}", file=sys.stderr)
             return 1
         report = ws / "verification" / "report.md"
-        if report.is_symlink() or not report.is_file():
+        if not _no_symlink_between(ws, report) or not report.is_file():
             print("cl-sdd verify: verifier produced no verification/report.md", file=sys.stderr)
             return 1
         match = VERDICT_RE.search(report.read_text(encoding="utf-8", errors="replace"))
         if not match:
             print("cl-sdd verify: report.md has no 'Verdict: Pass|Fail' line", file=sys.stderr)
             return 1
-        verdict = match.group(1)
+        agent_verdict = match.group(1)
+        failed = [n for n, c in test_results.items() if _suite_failed(c)]
+        verdict = agent_verdict
+        if failed:
+            verdict = "Fail"
+            print(f"cl-sdd verify: suite(s) failed or timed out: {', '.join(failed)}; "
+                  f"verdict forced to Fail (agent said {agent_verdict})", file=sys.stderr)
 
         vdir = spec.dir / "verification"
         vdir.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(report, vdir / "report.md")
         script = ws / "verification" / "acceptance-script.md"
-        if script.is_file() and not script.is_symlink():
+        if script.is_file() and _no_symlink_between(ws, script):
             shutil.copyfile(script, vdir / "acceptance-script.md")
         suite = "e2e" if black_box else "integration"
         _copy_adversarial(ws, root / "tests" / suite / "adversarial" / spec_id)
@@ -149,6 +195,7 @@ def verify(cfg: Config, spec_id: str, black_box: bool = False, keep: bool = Fals
             "cost_usd": result.cost_usd,
             "session_id": result.session_id,
             "verdict": verdict,
+            "agent_verdict": agent_verdict,
             "test_results": test_results,
             "cl_sdd_version": __version__,
         })
@@ -171,6 +218,6 @@ def cmd_verify(argv: list[str]) -> int:
         cfg = load_config(Path.cwd())
         return verify(cfg, rest[0], black_box="--black-box" in flags,
                       keep="--keep-workspace" in flags)
-    except (ConfigError, SpecError, WorkspaceError) as exc:
+    except (ConfigError, SpecError, WorkspaceError, OSError) as exc:
         print(f"cl-sdd verify: {exc}", file=sys.stderr)
         return 2

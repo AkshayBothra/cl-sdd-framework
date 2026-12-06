@@ -177,3 +177,100 @@ def test_cli_usage_and_errors(repo, monkeypatch, capsys):
     assert "Traceback" not in capsys.readouterr().err
     agent(monkeypatch, GOOD)
     assert main(["verify", "SPEC-001"]) == 0
+
+
+# ---- fix round 1 ----
+
+def set_fast(repo, cmd):
+    p = repo / "cl-sdd.config.toml"
+    t = p.read_text(encoding="utf-8")
+    import re
+    t = re.sub(r'^fast_command = .*$', "fast_command = " + json.dumps(cmd), t, flags=re.M)
+    p.write_text(t, encoding="utf-8")
+
+
+def test_failing_suite_forces_fail(repo, monkeypatch, capsys):
+    set_fast(repo, 'python -c "import sys; sys.exit(3)"')
+    agent(monkeypatch, {"verification/report.md": "Verdict: Pass\n"})
+    assert run(repo) == 1
+    m = read_manifest(repo, "SPEC-001")
+    assert m["verdict"] == "Fail" and m["agent_verdict"] == "Pass"
+    assert m["test_results"]["fast"] == 3
+    assert "fast" in capsys.readouterr().err
+
+
+def test_passing_suites_bare_verdict_pass(repo, monkeypatch):
+    agent(monkeypatch, {"verification/report.md": "Verdict: Pass\n"})
+    assert run(repo) == 0
+    m = read_manifest(repo, "SPEC-001")
+    assert m["verdict"] == "Pass" and m["agent_verdict"] == "Pass"
+
+
+def test_suite_timeout_kills_tree(repo, monkeypatch):
+    monkeypatch.setattr(verify_mod, "SUITE_TIMEOUT_S", 2)
+    set_fast(repo, "python -c \"import subprocess,sys,time;"
+                   "subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);"
+                   "time.sleep(60)\"")
+    agent(monkeypatch, {"verification/report.md": "**Verdict:** Pass\n"})
+    kept = []
+    orig = verify_mod.build_workspace
+    monkeypatch.setattr(verify_mod, "build_workspace",
+                        lambda c, s, d, b: kept.append(Path(d)) or orig(c, s, d, b))
+    import time
+    t0 = time.monotonic()
+    assert run(repo, keep=True) == 1
+    assert time.monotonic() - t0 < 15
+    m = read_manifest(repo, "SPEC-001")
+    assert m["test_results"]["fast"] != 0 and m["verdict"] == "Fail"
+    text = (kept[0] / "test-results.txt").read_text()
+    assert "timed out" in text.lower() and "b'" not in text
+    verify_mod._rmtree(kept[0].parent)
+
+
+def _fake_symlinks(monkeypatch, names):
+    real = Path.is_symlink
+    monkeypatch.setattr(Path, "is_symlink", lambda self: self.name in names or real(self))
+
+
+def test_symlinked_tests_dir_not_copied(tmp_path, monkeypatch):
+    ws = tmp_path / "ws"
+    (ws / "tests/adversarial").mkdir(parents=True)
+    (ws / "tests/adversarial/a.py").write_text("x")
+    _fake_symlinks(monkeypatch, {"tests"})
+    verify_mod._copy_adversarial(ws, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+def test_symlinked_verification_dir_not_copied(repo, monkeypatch, capsys):
+    agent(monkeypatch, GOOD)
+    _fake_symlinks(monkeypatch, {"verification"})
+    assert run(repo) == 1
+    assert read_manifest(repo, "SPEC-001") is None
+    assert not (repo / "specs/SPEC-001/verification/report.md").exists()
+
+
+def test_real_symlinked_dirs(tmp_path):
+    outside = tmp_path / "outside"
+    (outside / "adversarial").mkdir(parents=True)
+    (outside / "adversarial/leak.py").write_text("x")
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    try:
+        (ws / "tests").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks unavailable")
+    verify_mod._copy_adversarial(ws, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+def test_oserror_gives_exit_2(repo, monkeypatch, capsys):
+    from cl_sdd.__main__ import main
+    monkeypatch.chdir(repo)
+    agent(monkeypatch, GOOD)
+
+    def boom(*a, **k):
+        raise OSError("disk full")
+    monkeypatch.setattr(verify_mod, "_write_manifest", boom)
+    assert main(["verify", "SPEC-001"]) == 2
+    err = capsys.readouterr().err
+    assert "disk full" in err and "Traceback" not in err
