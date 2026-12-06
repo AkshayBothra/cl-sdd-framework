@@ -1,6 +1,7 @@
 """Load and validate cl-sdd.config.toml."""
 from __future__ import annotations
 
+import math
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -44,15 +45,31 @@ def _table(raw: dict, key: str) -> dict:
     return value
 
 
-def _num(table: dict, owner: str, key: str, cast, default=None):
+def _num(table: dict, owner: str, key: str, kind: str, default=None):
+    """kind: 'int' (positive integer) or 'float' (finite positive number)."""
     if key not in table:
         if default is None:
             raise ConfigError(f"{owner} is missing key {key!r}")
         return default
     value = table[key]
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ConfigError(f"{owner}.{key} must be a number, got {value!r}")
-    return cast(value)
+    ok = not isinstance(value, bool)
+    if kind == "int":
+        ok = ok and isinstance(value, int) and value > 0
+        what = "a positive integer"
+    else:
+        ok = (ok and isinstance(value, (int, float))
+              and math.isfinite(value) and value > 0)
+        what = "a finite positive number"
+    if not ok:
+        raise ConfigError(f"{owner}.{key} must be {what}, got {value!r}")
+    return float(value) if kind == "float" else value
+
+
+def _str(table: dict, owner: str, key: str) -> str:
+    value = table.get(key)
+    if not isinstance(value, str) or not value:
+        raise ConfigError(f"{owner}.{key} must be a non-empty string, got {value!r}")
+    return value
 
 
 def load_config(root: Path) -> Config:
@@ -88,21 +105,23 @@ def load_config(root: Path) -> Config:
     for name, a in _table(raw, "agents").items():
         if not isinstance(a, dict):
             raise ConfigError(f"agents.{name} must be a table")
-        adapter = a.get("adapter", "")
+        owner = f"agents.{name}"
+        adapter = _str(a, owner, "adapter")
         if adapter not in adapters:
             raise ConfigError(
                 f"agents.{name}.adapter {adapter!r} has no matching "
                 f"[adapters] entry in {CONFIG_NAME}"
             )
-        owner = f"agents.{name}"
-        if "model" not in a:
-            raise ConfigError(f"{owner} is missing key 'model'")
         agents[name] = AgentRole(
             adapter=adapter,
-            model=str(a["model"]),
-            max_budget_usd=_num(a, owner, "max_budget_usd", float),
-            timeout_s=_num(a, owner, "timeout_s", int),
+            model=_str(a, owner, "model"),
+            max_budget_usd=_num(a, owner, "max_budget_usd", "float"),
+            timeout_s=_num(a, owner, "timeout_s", "int"),
         )
+
+    deliverable = _table(raw, "verify").get("deliverable", ["src"])
+    if not isinstance(deliverable, list) or not all(isinstance(x, str) for x in deliverable):
+        raise ConfigError("verify.deliverable must be a list of strings")
 
     app = _table(raw, "app")
     mutate = _table(raw, "mutate")
@@ -110,12 +129,12 @@ def load_config(root: Path) -> Config:
         root=root,
         profile=profile,
         test_commands=test_commands,
-        deliverable=list(_table(raw, "verify").get("deliverable", ["src"])),
+        deliverable=deliverable,
         app_start=app.get("start", ""),
         app_health_path=app.get("health_path", "/health"),
         agents=agents,
         adapters=adapters,
-        mutate_max=_num(mutate, "mutate", "max_mutants", int, 50),
+        mutate_max=_num(mutate, "mutate", "max_mutants", "int", 50),
         mutate_test_command=mutate.get("test_command", ""),
         raw=raw,
     )

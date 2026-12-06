@@ -107,3 +107,44 @@ def test_framework_not_table_raises(sample_repo):
     _write(sample_repo, 'framework = "x"\n')
     with pytest.raises(ConfigError, match="framework"):
         load_config(sample_repo)
+
+
+@pytest.mark.parametrize("text,key", [
+    ('[agents.verifier]\nadapter = ["x"]\nmodel = "m"\nmax_budget_usd = 1.0\ntimeout_s = 5\n[adapters]\nx = ["a"]\n', "agents.verifier.adapter"),
+    ('[agents.verifier]\nadapter = "x"\nmodel = 3\nmax_budget_usd = 1.0\ntimeout_s = 5\n[adapters]\nx = ["a"]\n', "agents.verifier.model"),
+    ('[verify]\ndeliverable = 5\n', "verify.deliverable"),
+    ('[verify]\ndeliverable = "src"\n', "verify.deliverable"),
+    ('[verify]\ndeliverable = [1]\n', "verify.deliverable"),
+])
+def test_wrong_typed_values_raise(sample_repo, text, key):
+    _write(sample_repo, text)
+    with pytest.raises(ConfigError, match=key.replace(".", r"\.")):
+        load_config(sample_repo)
+
+
+AGENT = '[agents.v]\nadapter = "x"\nmodel = "m"\nmax_budget_usd = {b}\ntimeout_s = {t}\n[adapters]\nx = ["a"]\n'
+
+
+@pytest.mark.parametrize("b,t,key", [
+    ("1.0", "inf", "timeout_s"),
+    ("1.0", "nan", "timeout_s"),
+    ("1.0", "1.5", "timeout_s"),
+    ("1.0", "0", "timeout_s"),
+    ("1.0", "true", "timeout_s"),
+    ("inf", "5", "max_budget_usd"),
+    ("nan", "5", "max_budget_usd"),
+    ("0", "5", "max_budget_usd"),
+    ("-1.0", "5", "max_budget_usd"),
+    ("true", "5", "max_budget_usd"),
+])
+def test_non_finite_or_non_positive_numbers_raise(sample_repo, b, t, key):
+    _write(sample_repo, AGENT.format(b=b, t=t))
+    with pytest.raises(ConfigError, match=key):
+        load_config(sample_repo)
+
+
+@pytest.mark.parametrize("val", ["1.5", "0", "true", "inf"])
+def test_bad_max_mutants_raises(sample_repo, val):
+    _write(sample_repo, f"[mutate]\nmax_mutants = {val}\n")
+    with pytest.raises(ConfigError, match="max_mutants"):
+        load_config(sample_repo)
