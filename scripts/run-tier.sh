@@ -29,8 +29,15 @@ if [ -z "$CMD" ]; then
   exit 1
 fi
 
-if [[ "$CMD" == pytest* ]] && ! command -v pytest >/dev/null 2>&1; then
-  python -m pip install --quiet pytest
+# Run pytest through the interpreter so it works even when pytest's script dir is not on PATH.
+if [[ "$CMD" == pytest* ]]; then
+  PY=""
+  for c in python3 python; do
+    if "$c" -c "" >/dev/null 2>&1; then PY="$c"; break; fi   # skips the Windows Store stub
+  done
+  [ -n "$PY" ] || { echo "::error::No working Python interpreter found"; exit 1; }
+  "$PY" -c "import pytest" 2>/dev/null || "$PY" -m pip install --quiet pytest
+  CMD="\"$PY\" -m $CMD"
 fi
 
 echo "Running $TIER: $CMD"
