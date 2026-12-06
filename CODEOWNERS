@@ -1,8 +1,13 @@
-# Protect CL-SDD governance rules, agent guardrails, and CI gates from unauthorized modification
-/CLAUDE.md                  @platform-architecture @infosec
-/AGENTS.md                  @platform-architecture @infosec
-/cl-sdd.config.yaml         @platform-architecture @infosec
-/.claude/                   @platform-architecture @infosec
-/.cursor/                   @platform-architecture @infosec
-/.github/workflows/         @platform-architecture @infosec
-/docs/adr/                  @platform-architecture
+# Protect CL-SDD governance rules, agent guardrails, and CI gates from unauthorized modification.
+#
+# TEMPLATE: replace the placeholder teams below with real GitHub users or
+# @your-org/team-name handles, uncomment, and enable "Require review from
+# Code Owners" in branch protection. Unknown owners make GitHub reject the file.
+#
+# /CLAUDE.md                  @your-org/platform-architecture @your-org/infosec
+# /AGENTS.md                  @your-org/platform-architecture @your-org/infosec
+# /cl-sdd.config.yaml         @your-org/platform-architecture @your-org/infosec
+# /.claude/                   @your-org/platform-architecture @your-org/infosec
+# /.cursor/                   @your-org/platform-architecture @your-org/infosec
+# /.github/workflows/         @your-org/platform-architecture @your-org/infosec
+# /docs/adr/                  @your-org/platform-architecture

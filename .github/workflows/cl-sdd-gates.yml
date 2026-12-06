@@ -10,7 +10,9 @@ on:
 
 permissions:
   contents: read
-  security-events: write
+
+# Each tier runs the command configured under test_bed.* in cl-sdd.config.yaml.
+# A tier with no test files yet (only .gitkeep) is skipped, not failed.
 
 jobs:
   gate2-spec-and-policy-checks:
@@ -23,56 +25,55 @@ jobs:
           fetch-depth: 0
 
       - name: Enforce Spec ID in PR Title or Branch (Principle P1)
+        # Untrusted PR text is passed via env, never interpolated into the script.
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          BRANCH_NAME: ${{ github.head_ref }}
         run: |
-          PR_TITLE="${{ github.event.pull_request.title }}"
-          BRANCH_NAME="${{ github.head_ref }}"
-          if ! echo "$PR_TITLE $BRANCH_NAME" | grep -Eiq "(SPEC-[0-9]+|SEC-HOTFIX-[0-9]+|chore/adopt-cl-sdd)"; then
+          if ! printf '%s %s' "$PR_TITLE" "$BRANCH_NAME" | grep -Eiq "(SPEC-[0-9]+|SEC-HOTFIX-[0-9]+|chore/adopt-cl-sdd)"; then
             echo "::error::Principle P1 Violation: PR title or branch must reference a valid SPEC-### or SEC-HOTFIX-### ID."
             exit 1
           fi
 
-      - name: Verify Immutable Agent Harness Files (OWASP ASI05)
+      - name: Flag Changes to Agent Harness Files
         run: |
-          CHANGED=$(git diff --name-only origin/main...HEAD)
+          CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
           echo "Changed files:"
           echo "$CHANGED"
-          if echo "$CHANGED" | grep -Eq "^(CLAUDE\.md|AGENTS\.md|\.claude/|\.cursor/|\.github/workflows/)"; then
-            echo "::warning::Governance/harness files modified. Requires @platform-architecture and @infosec CODEOWNERS approval."
+          if echo "$CHANGED" | grep -Eq "^(CLAUDE\.md|AGENTS\.md|cl-sdd\.config\.yaml|\.claude/|\.cursor/|\.github/workflows/)"; then
+            echo "::warning::Governance/harness files modified. Enforce review via CODEOWNERS + branch protection."
           fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
       - name: Run Tier 1 Fast Suite
-        run: |
-          echo "Executing Tier 1 Fast Suite..."
-          if [ -d "tests/tier1-fast" ] && [ "$(ls -A tests/tier1-fast)" ]; then
-            pytest tests/tier1-fast || exit 1
-          else
-            echo "No tests in tests/tier1-fast yet — ready for pilot."
-          fi
+        run: ./scripts/run-tier.sh tier1
 
   gate3-blind-verifier-and-integration:
-    name: Gate 3 — Isolated Blind Verifier & Tier 2 Integration
+    name: Gate 3 — Isolated Verifier Context & Tier 2 Integration
     needs: gate2-spec-and-policy-checks
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
     steps:
-      # Checkout ONLY the spec, contracts, and tests (stripping PR body/comments from Verifier context)
+      # Fresh checkout with no persisted credentials; this job never reads PR body or comments.
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: Run Tier 2 Integration & Contract Suite
-        run: |
-          echo "Executing Tier 2 Integration Suite..."
-          if [ -d "tests/tier2-integration" ] && [ "$(ls -A tests/tier2-integration)" ]; then
-            pytest tests/tier2-integration || exit 1
-          else
-            echo "No tests in tests/tier2-integration yet — ready for pilot."
-          fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
-      - name: Verify Traceability & Policy Attestations
+      - name: Run Tier 2 Integration & Contract Suite
+        run: ./scripts/run-tier.sh tier2
+
+      - name: Policy-as-Code & AgBOM Checks (placeholder — wire in your tools)
         run: |
-          echo "Checking Appendix H Traceability completeness and Policy-as-Code / AgBOM digests..."
-          # Plug in your SAST (Semgrep/CodeQL), Secrets (Gitleaks), SBOM (Syft), and AgBOM hash checks here.
+          echo "::notice::No policy scanners configured yet."
+          # Plug in SAST (Semgrep/CodeQL), Secrets (Gitleaks), SBOM (Syft),
+          # Appendix H traceability checks and AgBOM digest verification here.
 
   tier3-nightly-regression:
     name: Gate 5 / Nightly — Full Tier 3 E2E Regression Suite
@@ -80,10 +81,10 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Run Full Tier 3 E2E Bed
-        run: |
-          if [ -d "tests/tier3-e2e" ] && [ "$(ls -A tests/tier3-e2e)" ]; then
-            pytest tests/tier3-e2e || exit 1
-          else
-            echo "Tier 3 E2E bed initialized."
-          fi
+        run: ./scripts/run-tier.sh tier3

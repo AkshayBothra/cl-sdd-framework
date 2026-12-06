@@ -15,17 +15,17 @@ In agentic software engineering, code generation speed is effectively infinite�
 ### Option A: Start a New Project (GitHub Template / Clone)
 1. Click **"Use this template"** (or clone this repository):
    ```bash
-   git clone https://github.com/<your-org>/cl-sdd-framework.git my-project
+   git clone https://github.com/AkshayBothra/cl-sdd-framework.git my-project
    cd my-project
    ```
-2. Edit `cl-sdd.config.yaml` with your project name, risk tier defaults, and test commands.
+2. Edit `cl-sdd.config.yaml` with your project name, risk tier defaults, and test commands, and replace the placeholder teams in `CODEOWNERS`.
 3. Scaffold your first feature spec:
    ```bash
    ./scripts/new-spec.sh SPEC-001 "User Authentication" --tier 2 --type feature
    ```
 
 ### Option B: Drop Into an Existing Repository (Brownfield / In-Place)
-Run the included installer script against any existing local repository. It copies the agent rule packs (`CLAUDE.md`, `AGENTS.md`, `.cursor/rules/`), CI workflows, templates, and helper scripts **without overwriting your existing `src/` or tests**:
+Run the included installer script against any existing local repository. It copies the agent rule packs (`CLAUDE.md`, `AGENTS.md`, `.cursor/rules/`), CI workflows, templates, and helper scripts. **It never overwrites a file that already exists** (it lists any it skipped so you can merge them by hand):
 ```bash
 ./scripts/install-cl-sdd.sh /path/to/your-existing-repo
 ```
@@ -62,7 +62,7 @@ INTAKE ──▶ SPEC ──▶ BUILD ──▶ VERIFY ──▶ ACCEPT ──�
 ├── CLAUDE.md                          # Claude Code rule pack (P1–P7 + OWASP ASI01–ASI10)
 ├── .cursor/rules/cl-sdd.mdc           # Cursor IDE rule pack
 ├── .claude/commands/                  # Stage slash commands (/cl-sdd-spec, build, verify, contain)
-├── .github/workflows/cl-sdd-gates.yml # Automated CI enforcement for Gates 2, 3, and 5
+├── .github/workflows/cl-sdd-gates.yml # CI checks for Gates 2, 3 and 5 (see below)
 ├── docs/
 │   ├── framework/                     # Complete CL-SDD v1.3 Enterprise Edition (.docx)
 │   ├── adr/                           # Living Architecture Decision Records
@@ -71,13 +71,24 @@ INTAKE ──▶ SPEC ──▶ BUILD ──▶ VERIFY ──▶ ACCEPT ──�
 │   └── SPEC-018-password-reset/       # Worked end-to-end reference example
 ├── scripts/
 │   ├── install-cl-sdd.sh              # Drop-in installer for existing repositories
-│   └── new-spec.sh                    # One-command spec & GRC folder generator
+│   ├── new-spec.sh                    # One-command spec & GRC folder generator
+│   └── run-tier.sh                    # Runs a test tier using the command in cl-sdd.config.yaml
 ├── specs/                             # Active & completed specs (one folder per SPEC-###)
 └── tests/
     ├── tier1-fast/                    # Unit & fast integration tests (every commit)
     ├── tier2-integration/             # Contract & cross-component tests (Gate 3)
     └── tier3-e2e/                     # Full E2E regression & fitness functions (Gate 5)
 ```
+
+### What CI enforces today
+
+`cl-sdd-gates.yml` runs on every pull request to `main` and nightly:
+
+* **Gate 2:** fails a PR whose title or branch carries no `SPEC-###` / `SEC-HOTFIX-###` ID, warns when harness files change, and runs Tier 1.
+* **Gate 3:** runs Tier 2 in a fresh job with no persisted credentials. Policy-as-Code and AgBOM checks are a **placeholder step**: wire in your own SAST, secrets, SBOM and digest tools.
+* **Gate 5 / nightly:** runs Tier 3.
+
+Each tier runs the `test_bed` command from `cl-sdd.config.yaml` and is skipped while its folder is empty. Human sign-offs (Gates 1, 4, 5) live in `Appendix H` and are not automated.
 
 ---
 
