@@ -98,6 +98,8 @@ def test_rate_on_sample_repo(repo, capsys):
     assert data["spec_id"] == "SPEC-001"
     assert data["deliverable_hash"] == src_hash(repo)
     assert data["timeouts"] == 0
+    assert any(m.op == "guard_drop" for m in generate_mutants((repo / "src/calc.py").read_text("utf-8")))
+    assert not [x for x in data["survived"] if x["op"] == "guard_drop"]
     out = capsys.readouterr().out
     assert f"{data['killed']}/{data['total']}" in out
     for s in data["survived"]:
@@ -142,9 +144,10 @@ def test_bad_paths_exit_2(repo, bad):
 
 def test_paths_override(repo):
     (repo / "src/other.py").write_text("def g(a):\n    return a > 0\n", encoding="utf-8")
-    assert run_cli("--paths", "src/other.py") == 0
+    assert run_cli("--paths", "src/calc.py", "src/other.py") == 0
     data = json.loads((repo / "specs/SPEC-001/verification/mutation.json").read_text("utf-8"))
-    assert {s["file"] for s in data["survived"]} == {"src/other.py"}
+    assert {m["file"] for m in data["survived"]} == {"src/other.py"}
+    assert data["total"] > len(data["survived"])
 
 
 def test_timeout_labelled(repo, monkeypatch, capsys):
@@ -152,6 +155,7 @@ def test_timeout_labelled(repo, monkeypatch, capsys):
     probe = repo / "probe.py"
     probe.write_text(
         "import pathlib, time\n"
+        "import src.calc  # canary run aborts here, before the marker is written\n"
         "m = pathlib.Path('ran-once')\n"
         "if m.exists():\n    time.sleep(30)\n"
         "m.write_text('x')\n", encoding="utf-8")
@@ -167,3 +171,27 @@ def test_usage_errors(repo):
     assert main(["mutate"]) == 2
     assert run_cli("--max", "0") == 2
     assert run_cli("--bogus") == 2
+
+
+def test_exact_file_manifest_matches(repo):
+    b = repo / "specs/SPEC-001/Appendix-B-Feature-Spec.md"
+    b.write_text(b.read_text("utf-8").replace("`src/**`", "`src/calc.py`"), "utf-8")
+    assert run_cli() == 0
+
+
+def test_canary_fails_when_tests_ignore_source(repo, capsys):
+    set_cmd(repo, f'"{sys.executable}" -c "pass"')
+    assert run_cli() == 2
+    assert "does not exercise" in capsys.readouterr().err
+    assert not (repo / "specs/SPEC-001/verification/mutation.json").exists()
+
+
+def test_pythonpath_into_real_repo_is_rewritten(repo, monkeypatch):
+    body = ["import calc", "try:", "    calc.divide(1, 0)", "except ValueError:", "    pass",
+            "else:", "    raise SystemExit(1)", ""]
+    (repo / "probe2.py").write_text(chr(10).join(body), encoding="utf-8")
+    set_cmd(repo, f'"{sys.executable}" probe2.py')
+    monkeypatch.setenv("PYTHONPATH", str(repo / "src"))
+    assert run_cli() == 0
+    data = json.loads((repo / "specs/SPEC-001/verification/mutation.json").read_text("utf-8"))
+    assert data["killed"] >= 1

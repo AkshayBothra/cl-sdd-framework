@@ -21,7 +21,9 @@ from .spec import SpecError, load_spec
 from .trace import SPEC_ID_RE
 from .verify import _rmtree, _run_one_suite
 
-MUTANT_TIMEOUT_S = 300  # per test run (baseline and each mutant); module constant so tests can shorten it
+MUTANT_TIMEOUT_S = 300  # per mutant test run; module constant so tests can shorten it
+BASELINE_TIMEOUT_S = 1800  # baseline and canary runs (unmutated, so allowed to be slower)
+CANARY_SOURCE = "raise SystemExit('cl-sdd canary: mutated copy was imported')" + chr(10)
 
 _CMP_FLIP = {"<": "<=", "<=": "<", ">": ">=", ">=": ">", "==": "!=", "!=": "=="}
 _BOOL_FLIP = {"and": "or", "or": "and"}
@@ -126,9 +128,12 @@ def generate_mutants(source: str) -> list[Mutant]:
 
 
 def _glob_re(glob: str) -> re.Pattern:
-    g = glob.strip().lstrip("./")
-    if g.endswith("/") or not any(c in g for c in "*?["):
-        g = g.rstrip("/") + "/**"  # a bare directory or file name: also match what is under it
+    g = glob.strip().removeprefix("./")
+    if not any(c in g for c in "*?["):
+        # exact file or bare directory: match it and anything under it
+        return re.compile(re.escape(g.rstrip("/")) + r"(?:/.*)?\Z")
+    if g.endswith("/"):
+        g += "**"
     out, i = [], 0
     while i < len(g):
         if g.startswith("**/", i):
@@ -189,8 +194,18 @@ def _write_json(path: Path, data: dict) -> None:
     os.replace(tmp, path)
 
 
-def _test_env() -> dict:
+def _test_env(root: Path, work: Path) -> dict:
     env = dict(os.environ)
+    if env.get("PYTHONPATH"):  # entries pointing into the real repo must point into the copy
+        real = root.resolve()
+        entries = []
+        for entry in env["PYTHONPATH"].split(os.pathsep):
+            try:
+                rel = Path(entry).resolve().relative_to(real) if entry else None
+            except (OSError, ValueError):
+                rel = None
+            entries.append(str(work / rel) if rel is not None else entry)
+        env["PYTHONPATH"] = os.pathsep.join(entries)
     env["PYTHONDONTWRITEBYTECODE"] = "1"  # stale .pyc must not mask a mutant on a fast rerun
     return env
 
@@ -218,18 +233,32 @@ def run_mutate(cfg: Config, spec_id: str, paths: list[str] | None = None,
         raise MutateError("no mutants could be generated from the selected files")
 
     cmd = cfg.mutate_test_command
-    env = _test_env()
     tmp = Path(tempfile.mkdtemp(prefix="cl-sdd-mutate-"))
     survived: list[dict] = []
+    timeout_lines: list[str] = []
     killed = timeouts = 0
     try:
         work = tmp / "repo"
         shutil.copytree(root, work, symlinks=True, ignore=_ignore_for(root))
-        code, output = _run_one_suite(cmd, work, timeout=MUTANT_TIMEOUT_S, env=env)
+        env = _test_env(root, work)
+        code, output = _run_one_suite(cmd, work, timeout=BASELINE_TIMEOUT_S, env=env)
         if code != 0:
             tail = "\n".join(output.strip().splitlines()[-15:])
             raise MutateError("baseline test run failed; mutation score would be meaningless "
                               f"(exit {code}):\n{tail}")
+        # Canary: if the tests still pass with every candidate file replaced by a module that
+        # aborts on import, they never exercise the copy (PYTHONPATH, editable install, ...).
+        originals = {rel: (work / rel).read_bytes() for rel in files}
+        try:
+            for rel in files:
+                (work / rel).write_bytes(CANARY_SOURCE.encode("utf-8"))
+            code, _ = _run_one_suite(cmd, work, timeout=BASELINE_TIMEOUT_S, env=env)
+        finally:
+            for rel, orig in originals.items():
+                (work / rel).write_bytes(orig)
+        if code == 0:
+            raise MutateError("test command does not exercise the files under mutation "
+                              "(check PYTHONPATH / editable installs, or the test command)")
         for rel, raw, m in mutants:
             target = work / rel
             try:
@@ -242,7 +271,8 @@ def run_mutate(cfg: Config, spec_id: str, paths: list[str] | None = None,
                 killed += 1
                 timeouts += timed_out
                 if timed_out:
-                    print(f"{rel}:{m.lineno}: timeout (counted as killed): {m.description}")
+                    timeout_lines.append(
+                        f"{rel}:{m.lineno}: timeout (counted as killed): {m.description}")
             else:
                 survived.append({"file": rel, "line": m.lineno, "col": m.col,
                                  "op": m.op, "description": m.description})
@@ -255,7 +285,9 @@ def run_mutate(cfg: Config, spec_id: str, paths: list[str] | None = None,
             "test_command": cmd,
             "deliverable_hash": deliverable_hash(root, cfg.deliverable)}
     _write_json(spec.dir / "verification" / "mutation.json", data)
-    print(f"{killed}/{total} mutants killed")
+    print(f"{killed}/{total} mutants killed ({timeouts} by timeout)")
+    for line in timeout_lines:
+        print(line)
     for s in survived:
         print(f"{s['file']}:{s['line']}: {s['description']}")
     return 0
