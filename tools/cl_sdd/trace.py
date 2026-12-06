@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .config import ConfigError, load_config
-from .spec import Spec, SpecError, load_spec
+from .spec import Spec, SpecContentError, SpecError, load_spec
 
 SPEC_ID_RE = re.compile(r"^(SPEC|SEC-HOTFIX)-\d{3,}$")
 
@@ -128,6 +128,9 @@ def cmd_trace(argv: list[str]) -> int:
     try:
         load_config(root)
         spec = load_spec(root, spec_id)
+    except SpecContentError as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return 1
     except (ConfigError, SpecError) as exc:
         print(f"cl-sdd trace: {exc}", file=sys.stderr)
         return 2

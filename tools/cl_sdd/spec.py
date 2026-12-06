@@ -17,6 +17,10 @@ class SpecError(Exception):
     """Raised when a spec folder is missing, incomplete or inconsistent."""
 
 
+class SpecContentError(SpecError):
+    """The spec exists but its content is defective (zero or duplicate ACs)."""
+
+
 @dataclass(frozen=True)
 class Spec:
     id: str
@@ -77,11 +81,13 @@ def _acs(text: str, spec_id: str) -> list[str]:
             continue
         first = _plain(line[1:].split("|")[0])
         if _AC_RE.match(first):
-            if first in acs:
-                raise SpecError(f"{spec_id}: duplicate acceptance criterion {first}")
-            acs.append(first)
+            ac = f"AC{int(first[2:])}"
+            if ac in acs:
+                raise SpecContentError(
+                    f"{spec_id}: duplicate acceptance criterion {ac} (row {first})")
+            acs.append(ac)
     if not acs:
-        raise SpecError(f"{spec_id}: no acceptance criteria found in {APPENDIX_C}")
+        raise SpecContentError(f"{spec_id}: no acceptance criteria found in {APPENDIX_C}")
     return acs
 
 

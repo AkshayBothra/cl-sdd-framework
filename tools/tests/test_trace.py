@@ -92,3 +92,40 @@ def test_path_with_spaces(tmp_path, monkeypatch, capsys):
     repo = make_sample_repo(tmp_path / "my repo")
     monkeypatch.chdir(repo)
     assert main(["trace", "SPEC-001"]) == 0
+
+
+C_PATH = "specs/SPEC-001/Appendix-C-Acceptance-Criteria.md"
+
+
+def _edit_c(repo, fn):
+    p = repo / C_PATH
+    p.write_text(fn(p.read_text(encoding="utf-8")), encoding="utf-8")
+
+
+def test_zero_acs_exit_1(run, sample_repo):
+    _edit_c(sample_repo, lambda t: "\n".join(
+        l for l in t.splitlines() if not l.startswith("| `AC")) + "\n")
+    code, out, err = run("SPEC-001")
+    assert code == 1
+    assert "no acceptance criteria" in err
+
+
+def test_duplicate_ac_exit_1(run, sample_repo):
+    _edit_c(sample_repo, lambda t: t + "| `AC1` | `dup` | `Deterministic` | `Y` | `U` | `x` |\n")
+    code, out, err = run("SPEC-001")
+    assert code == 1
+    assert "duplicate" in err and "AC1" in err
+
+
+def test_ac01_and_ac1_are_duplicates(run, sample_repo):
+    _edit_c(sample_repo, lambda t: t + "| `AC01` | `dup` | `Deterministic` | `Y` | `U` | `x` |\n")
+    code, out, err = run("SPEC-001")
+    assert code == 1
+    assert "duplicate" in err and "AC1" in err
+
+
+def test_ac01_normalised_to_ac1(run, sample_repo):
+    _edit_c(sample_repo, lambda t: t.replace("`AC1`", "`AC01`"))
+    code, out, err = run("SPEC-001")
+    assert code == 0, err
+    assert "SPEC-001 AC1" in out
