@@ -1,0 +1,194 @@
+"""ci: PR checks run against a real temp git repo (main base commit + a feature branch)."""
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from cl_sdd import rules
+from cl_sdd.__main__ import main
+from cl_sdd.config import load_config
+from cl_sdd.hashing import deliverable_hash
+from conftest import REPO_ROOT
+
+PR = "SPEC-001 add calculator feat/SPEC-001-calc"
+
+
+def git(root, *args):
+    p = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com",
+                        "-c", "commit.gpgsign=false", *args],
+                       cwd=root, capture_output=True, text=True, encoding="utf-8")
+    assert p.returncode == 0, p.stderr
+    return p.stdout
+
+
+@pytest.fixture
+def repo(sample_repo, monkeypatch):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    src = sample_repo / "rules" / "cl-sdd-rules.md"
+    src.parent.mkdir(parents=True)
+    shutil.copy(REPO_ROOT / "rules" / "cl-sdd-rules.md", src)
+    rules.sync(sample_repo)
+    git(sample_repo, "init", "-q", "-b", "main")
+    git(sample_repo, "add", "-A")
+    git(sample_repo, "commit", "-qm", "base")
+    git(sample_repo, "checkout", "-qb", "feat")
+    monkeypatch.chdir(sample_repo)
+    return sample_repo
+
+
+def commit(root, msg="change"):
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", msg)
+
+
+def run_ci(capsys, pr_text=PR, base="main"):
+    code = main(["ci", "--pr-text", pr_text, "--base", base])
+    cap = capsys.readouterr()
+    return code, cap.out, cap.err
+
+
+def write_manifest(root, verdict="Pass"):
+    cfg = load_config(root)
+    p = root / "specs" / "SPEC-001" / "verification" / "manifest.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"verdict": verdict,
+                             "deliverable_hash": deliverable_hash(root, cfg.deliverable)}),
+                 encoding="utf-8")
+
+
+def edit_src(root):
+    with open(root / "src" / "calc.py", "a", encoding="utf-8", newline="\n") as f:
+        f.write("\n\ndef sub(a, b):\n    return a - b\n")
+
+
+def test_no_spec_id_fails(repo, capsys):
+    code, out, _ = run_ci(capsys, pr_text="just a title")
+    assert code == 1
+    assert "FAIL spec-id:" in out
+
+
+def test_adopt_branch_skips(repo, capsys):
+    code, out, _ = run_ci(capsys, pr_text="adopt chore/adopt-cl-sdd")
+    assert code == 0
+    assert "SKIP spec-id" in out
+    assert "PASS spike-guard" in out and "PASS rules-sync" in out
+    assert "FAIL" not in out
+
+
+def test_docs_only_pr_skips_binding(repo, capsys):
+    (repo / "docs" / "note.md").write_text("hi\n", encoding="utf-8")
+    commit(repo)
+    code, out, _ = run_ci(capsys)
+    assert code == 0, out
+    assert "PASS trace SPEC-001" in out
+    assert "SKIP verify-binding SPEC-001: no deliverable change" in out
+
+
+def test_src_change_without_manifest_fails(repo, capsys):
+    edit_src(repo)
+    commit(repo)
+    code, out, _ = run_ci(capsys)
+    assert code == 1
+    assert "FAIL verify-binding SPEC-001: no verification manifest" in out
+
+
+def test_src_change_after_verify_fails(repo, capsys):
+    write_manifest(repo)
+    edit_src(repo)
+    commit(repo)
+    code, out, _ = run_ci(capsys)
+    assert code == 1
+    assert "FAIL verify-binding SPEC-001" in out and "changed after verification" in out
+
+
+def test_verified_pass_passes(repo, capsys):
+    edit_src(repo)
+    write_manifest(repo)
+    commit(repo)
+    code, out, _ = run_ci(capsys)
+    assert code == 0, out
+    assert "PASS verify-binding SPEC-001" in out
+
+
+def test_spike_import_fails(repo, capsys):
+    (repo / "app.py").write_text("from spikes.x import y\n", encoding="utf-8")
+    commit(repo)
+    code, out, _ = run_ci(capsys)
+    assert code == 1
+    assert "FAIL spike-guard" in out and "app.py:1" in out
+
+
+def test_spike_inside_spikes_dir_ok(repo, capsys):
+    (repo / "spikes").mkdir()
+    (repo / "spikes" / "a.py").write_text("import spikes\n", encoding="utf-8")
+    commit(repo)
+    code, out, _ = run_ci(capsys)
+    assert "PASS spike-guard" in out
+
+
+def test_behaviour_doc_warns_not_fails(repo, capsys):
+    edit_src(repo)
+    write_manifest(repo)
+    commit(repo)
+    code, out, _ = run_ci(capsys)
+    assert code == 0, out
+    assert "WARN behaviour-doc" in out and "docs/behaviour/calc.md" in out
+
+
+def test_behaviour_doc_present_passes(repo, capsys):
+    edit_src(repo)
+    write_manifest(repo)
+    (repo / "docs" / "behaviour").mkdir(parents=True)
+    (repo / "docs" / "behaviour" / "calc.md").write_text("x\n", encoding="utf-8")
+    commit(repo)
+    code, out, _ = run_ci(capsys)
+    assert "WARN" not in out
+
+
+def test_bad_base_ref_fails_not_skips(repo, capsys):
+    code, out, _ = run_ci(capsys, base="nope/missing")
+    assert code == 1
+    assert "FAIL diff:" in out
+    assert "SKIP verify-binding" not in out
+
+
+def test_verdict_fail_fails(repo, capsys):
+    edit_src(repo)
+    write_manifest(repo, verdict="Fail")
+    commit(repo)
+    code, out, _ = run_ci(capsys)
+    assert code == 1
+    assert "FAIL verify-binding SPEC-001: verdict is Fail" in out
+
+
+def test_rules_out_of_sync_fails(repo, capsys):
+    (repo / "CLAUDE.md").write_text("stale\n", encoding="utf-8")
+    commit(repo)
+    code, out, _ = run_ci(capsys)
+    assert code == 1
+    assert "FAIL rules-sync" in out and "CLAUDE.md" in out
+
+
+def test_lowercase_id_normalised_and_deduped(repo, capsys):
+    code, out, _ = run_ci(capsys, pr_text="spec-001 feat/SPEC-001-x")
+    assert "PASS spec-id: SPEC-001" in out
+    assert out.count("trace SPEC-001") == 1
+
+
+def test_unknown_spec_dir_fails(repo, capsys):
+    code, out, _ = run_ci(capsys, pr_text="SPEC-999 thing")
+    assert code == 1
+    assert "FAIL spec-id" in out and "SPEC-999" in out
+
+
+def test_github_annotations(repo, capsys, monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    code, out, _ = run_ci(capsys, pr_text="no id")
+    assert "::error::spec-id:" in out
+
+
+def test_usage_errors(repo, capsys):
+    assert main(["ci", "--base", "main"]) == 2
+    assert main(["ci", "--pr-text", "x"]) == 2
