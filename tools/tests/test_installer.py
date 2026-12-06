@@ -1,5 +1,6 @@
 """Installer smoke: fresh install works, is idempotent, never overwrites adopter files."""
 import hashlib
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -50,3 +51,29 @@ def test_never_overwrites_adopter_files(tmp_path):
     assert (tmp_path / "CLAUDE.md").read_text() == "mine\n"
     assert (tmp_path / "cl-sdd.config.toml").read_text() == "# mine\n"
     assert (tmp_path / "AGENTS.md").is_file()
+
+
+def test_existing_claude_md_byte_identical_and_missing_created(tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "CLAUDE.md").write_bytes(b"mine\r\nbytes\n")
+    assert _install(tmp_path).returncode == 0
+    assert (tmp_path / "CLAUDE.md").read_bytes() == b"mine\r\nbytes\n"
+    assert (tmp_path / "AGENTS.md").read_text(encoding="utf-8").startswith("<!-- GENERATED")
+
+
+def test_generation_failure_leaves_adopter_files(tmp_path, monkeypatch):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "CLAUDE.md").write_bytes(b"mine\n")
+    # fake python that always fails, first on PATH for the launcher
+    fake = tmp_path.parent / (tmp_path.name + "-fakebin")
+    fake.mkdir()
+    for name in ("python3", "python"):
+        f = fake / name
+        f.write_text('#!/usr/bin/env bash\n[ "${1:-}" = "-c" ] && exit 0\nexit 3\n')
+        f.chmod(0o755)
+    monkeypatch.setenv("PATH", str(fake) + os.pathsep + os.environ["PATH"])
+    r = _install(tmp_path)
+    assert r.returncode != 0
+    assert "could not generate" in r.stderr
+    assert (tmp_path / "CLAUDE.md").read_bytes() == b"mine\n"
+    assert not (tmp_path / "AGENTS.md").exists()

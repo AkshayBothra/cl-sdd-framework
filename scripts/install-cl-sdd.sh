@@ -52,29 +52,32 @@ while IFS= read -r f; do
   copy_if_absent "${f#"$SOURCE_ROOT/"}"
 done < <(find "$SOURCE_ROOT/tools/cl_sdd" -type f -not -name '*.pyc' -not -path '*/__pycache__/*' | sort)
 
-# Generated rule files (CLAUDE.md, AGENTS.md, Cursor): produced by the installed CLI, never
-# copied. Files the adopter already has are preserved; only absent ones are created.
+# Installed CLI differs from this source (e.g. an older install)? Say so; never overwrite it.
+if ! diff -rq -x __pycache__ -x '*.pyc' "$SOURCE_ROOT/tools/cl_sdd" "$TARGET_REPO/tools/cl_sdd" >/dev/null 2>&1; then
+  echo "Note: tools/cl_sdd in the target differs from this source and was not refreshed."
+fi
+
+# Generated rule files (CLAUDE.md, AGENTS.md, Cursor): produced by the installed CLI in a
+# scratch dir, then copied only where absent. An existing adopter file is never written.
 GEN=(CLAUDE.md AGENTS.md .cursor/rules/cl-sdd.mdc)
 NEED_GEN=0
 for g in "${GEN[@]}"; do
-  [ -e "$TARGET_REPO/$g" ] || NEED_GEN=1
+  if [ -e "$TARGET_REPO/$g" ]; then SKIPPED+=("$g"); else NEED_GEN=1; fi
 done
 if [ "$NEED_GEN" = 1 ]; then
-  BACKUP="$(mktemp -d)"
+  SCRATCH="$(mktemp -d)"
+  trap 'rm -rf "$SCRATCH"' EXIT
+  mkdir -p "$SCRATCH/rules"
+  if ! cp "$TARGET_REPO/rules/cl-sdd-rules.md" "$SCRATCH/rules/"      || ! (cd "$SCRATCH" && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$TARGET_REPO/tools"            bash "$TARGET_REPO/scripts/cl-sdd" sync-rules >/dev/null); then
+    echo "Error: could not generate the rule files; no existing file was touched." >&2
+    exit 1
+  fi
   for g in "${GEN[@]}"; do
-    if [ -e "$TARGET_REPO/$g" ]; then
-      mkdir -p "$BACKUP/$(dirname "$g")"
-      cp -p "$TARGET_REPO/$g" "$BACKUP/$g"
-      SKIPPED+=("$g")
+    if [ ! -e "$TARGET_REPO/$g" ]; then
+      mkdir -p "$TARGET_REPO/$(dirname "$g")"
+      cp "$SCRATCH/$g" "$TARGET_REPO/$g"
     fi
   done
-  (cd "$TARGET_REPO" && PYTHONDONTWRITEBYTECODE=1 bash scripts/cl-sdd sync-rules >/dev/null)
-  for g in "${GEN[@]}"; do
-    [ -e "$BACKUP/$g" ] && cp -p "$BACKUP/$g" "$TARGET_REPO/$g"
-  done
-  rm -rf "$BACKUP"
-else
-  SKIPPED+=("${GEN[@]}")
 fi
 
 # Empty working folders; .gitkeep lets git commit them.

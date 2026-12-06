@@ -1,3 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
-exec "$(dirname "$0")/cl-sdd" new-spec "$@"
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+exec "$PWD/scripts/cl-sdd" new-spec "$@"

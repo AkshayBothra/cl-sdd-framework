@@ -101,3 +101,39 @@ def test_rollback_on_failure(proj, monkeypatch, capsys):
     assert main(["new-spec", "SPEC-010", "T"]) == 1
     assert not (proj / "specs/SPEC-010").exists()
     assert "Scaffold failed" in capsys.readouterr().err
+
+
+def test_trailing_newline_ids_rejected(proj):
+    assert main(["new-spec", "SPEC-011\n", "T"]) == 1
+    assert main(["new-spec", "SEC-HOTFIX-001\n", "T"]) == 1
+    assert main(["new-spec", "SPIKE-003\n", "T", "--type", "spike"]) == 1
+    assert not (proj / "specs").exists() and not (proj / "spikes").exists()
+
+
+def test_keyboard_interrupt_rolls_back(proj, monkeypatch):
+    def boom(*a, **k):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(newspec, "_render", boom)
+    with pytest.raises(KeyboardInterrupt):
+        main(["new-spec", "SPEC-012", "T"])
+    assert not (proj / "specs/SPEC-012").exists()
+
+
+def test_wrapper_anchors_to_repo_root(tmp_path):
+    import subprocess
+    bash = shutil.which("bash")
+    if not bash:
+        pytest.skip("bash required")
+    root = tmp_path / "my repo"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    r = subprocess.run([bash, str(REPO_ROOT / "scripts/install-cl-sdd.sh"), str(root)],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    sub = root / "deep" / "er"
+    sub.mkdir(parents=True)
+    r = subprocess.run([bash, str(root / "scripts/new-spec.sh"), "SPEC-020", "T"],
+                       cwd=sub, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (root / "specs/SPEC-020/Appendix-A-Intake.md").is_file()
+    assert not (sub / "specs").exists()

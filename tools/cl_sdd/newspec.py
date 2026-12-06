@@ -20,8 +20,8 @@ TYPES = {"feature": "New Feature", "new feature": "New Feature",
          "defect": "Defect or Hotfix", "hotfix": "Defect or Hotfix",
          "defect or hotfix": "Defect or Hotfix", "defect / hotfix": "Defect or Hotfix",
          "spike": "Spike"}
-_SPEC_ID = re.compile(r"^(SPEC|SEC-HOTFIX)-[0-9]+$")
-_SPIKE_ID = re.compile(r"^SPIKE-[0-9]+$")
+_SPEC_ID = re.compile(r"(SPEC|SEC-HOTFIX)-[0-9]+")
+_SPIKE_ID = re.compile(r"SPIKE-[0-9]+")
 
 USAGE = """Usage: cl-sdd new-spec SPEC-### "Short Outcome Title" [--tier 1|2|3] [--type TYPE]
 
@@ -29,7 +29,9 @@ USAGE = """Usage: cl-sdd new-spec SPEC-### "Short Outcome Title" [--tier 1|2|3] 
           (ignored for --type spike)
   --type  feature | enhancement | legacy | security | defect | spike
           (or the full name, e.g. "Legacy Characterization")     default: feature
-          spike needs a SPIKE-### id and creates spikes/SPIKE-###/Appendix-P-Spike.md only"""
+          spike needs a SPIKE-### id and creates spikes/SPIKE-###/Appendix-P-Spike.md only
+
+Exit codes: 0 ok; 1 bad input (id/tier/type, existing folder, scaffold failure); 2 usage error."""
 
 
 def _render(template: str, values: dict[str, str]) -> str:
@@ -77,13 +79,13 @@ def cmd_new_spec(argv: list[str]) -> int:
         return 1
     is_spike = work_type == "Spike"
     if is_spike:
-        if not _SPIKE_ID.match(spec_id):
+        if not _SPIKE_ID.fullmatch(spec_id):
             print(f"Error: --type spike needs an ID like SPIKE-001 (got: {spec_id})", file=sys.stderr)
             return 1
-    elif _SPIKE_ID.match(spec_id):
+    elif _SPIKE_ID.fullmatch(spec_id):
         print(f"Error: a SPIKE- id needs --type spike (got: {spec_id})", file=sys.stderr)
         return 1
-    elif not _SPEC_ID.match(spec_id):
+    elif not _SPEC_ID.fullmatch(spec_id):
         print(f"Error: spec ID must look like SPEC-001 or SEC-HOTFIX-001 (got: {spec_id})",
               file=sys.stderr)
         return 1
@@ -109,14 +111,16 @@ def cmd_new_spec(argv: list[str]) -> int:
 
     values = {"SPEC_ID": spec_id, "TITLE": title, "DATE": date.today().isoformat(),
               "RISK_TIER": tier or "", "WORK_TYPE": work_type}
-    target.mkdir(parents=True)
     try:
+        target.mkdir(parents=True)
         for src in sources:
             text = _render(src.read_text(encoding="utf-8"), values)
             with open(target / src.name, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write(text)
-    except Exception as exc:  # roll back: no partial spec left behind
+    except BaseException as exc:  # roll back: no partial spec left behind
         shutil.rmtree(target, ignore_errors=True)
+        if not isinstance(exc, Exception):
+            raise
         print(f"Scaffold failed ({exc}); removed {target}", file=sys.stderr)
         return 1
     if is_spike:
