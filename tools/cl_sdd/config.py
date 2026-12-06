@@ -37,6 +37,24 @@ class Config:
     raw: dict = field(default_factory=dict)
 
 
+def _table(raw: dict, key: str) -> dict:
+    value = raw.get(key, {})
+    if not isinstance(value, dict):
+        raise ConfigError(f"[{key}] in {CONFIG_NAME} must be a table")
+    return value
+
+
+def _num(table: dict, owner: str, key: str, cast, default=None):
+    if key not in table:
+        if default is None:
+            raise ConfigError(f"{owner} is missing key {key!r}")
+        return default
+    value = table[key]
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ConfigError(f"{owner}.{key} must be a number, got {value!r}")
+    return cast(value)
+
+
 def load_config(root: Path) -> Config:
     root = Path(root)
     path = root / CONFIG_NAME
@@ -48,50 +66,56 @@ def load_config(root: Path) -> Config:
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"{CONFIG_NAME} is not valid TOML: {exc}") from exc
 
-    profile = raw.get("framework", {}).get("profile", "team")
+    profile = _table(raw, "framework").get("profile", "team")
     if profile not in PROFILES:
         raise ConfigError(
             f"unknown profile {profile!r} in {CONFIG_NAME}; "
             f"allowed: {', '.join(PROFILES)}"
         )
 
-    test_bed = raw.get("test_bed", {})
+    test_bed = _table(raw, "test_bed")
     test_commands = {
         s: test_bed[f"{s}_command"] for s in SUITES if f"{s}_command" in test_bed
     }
 
-    adapters = {k: list(v) for k, v in raw.get("adapters", {}).items()}
+    adapters: dict[str, list[str]] = {}
+    for k, v in _table(raw, "adapters").items():
+        if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+            raise ConfigError(f"adapters.{k} must be a list of strings")
+        adapters[k] = list(v)
 
     agents: dict[str, AgentRole] = {}
-    for name, a in raw.get("agents", {}).items():
+    for name, a in _table(raw, "agents").items():
+        if not isinstance(a, dict):
+            raise ConfigError(f"agents.{name} must be a table")
         adapter = a.get("adapter", "")
         if adapter not in adapters:
             raise ConfigError(
                 f"agents.{name}.adapter {adapter!r} has no matching "
                 f"[adapters] entry in {CONFIG_NAME}"
             )
-        try:
-            agents[name] = AgentRole(
-                adapter=adapter,
-                model=str(a["model"]),
-                max_budget_usd=float(a["max_budget_usd"]),
-                timeout_s=int(a["timeout_s"]),
-            )
-        except KeyError as exc:
-            raise ConfigError(f"agents.{name} is missing key {exc.args[0]!r}") from exc
+        owner = f"agents.{name}"
+        if "model" not in a:
+            raise ConfigError(f"{owner} is missing key 'model'")
+        agents[name] = AgentRole(
+            adapter=adapter,
+            model=str(a["model"]),
+            max_budget_usd=_num(a, owner, "max_budget_usd", float),
+            timeout_s=_num(a, owner, "timeout_s", int),
+        )
 
-    app = raw.get("app", {})
-    mutate = raw.get("mutate", {})
+    app = _table(raw, "app")
+    mutate = _table(raw, "mutate")
     return Config(
         root=root,
         profile=profile,
         test_commands=test_commands,
-        deliverable=list(raw.get("verify", {}).get("deliverable", ["src"])),
+        deliverable=list(_table(raw, "verify").get("deliverable", ["src"])),
         app_start=app.get("start", ""),
         app_health_path=app.get("health_path", "/health"),
         agents=agents,
         adapters=adapters,
-        mutate_max=int(mutate.get("max_mutants", 50)),
+        mutate_max=_num(mutate, "mutate", "max_mutants", int, 50),
         mutate_test_command=mutate.get("test_command", ""),
         raw=raw,
     )

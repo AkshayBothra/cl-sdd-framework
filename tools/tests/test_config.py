@@ -70,3 +70,40 @@ def test_cli_version():
 
 def test_cli_unknown_command_exits_2():
     assert _run("nope").returncode == 2
+
+
+def _write(repo, text):
+    (repo / "cl-sdd.config.toml").write_text(text, encoding="utf-8")
+
+
+@pytest.mark.parametrize("old,new,key", [
+    ("max_budget_usd = 5.0\ntimeout_s = 1800\n\n[agents.verifier]",
+     "max_budget_usd = \"lots\"\ntimeout_s = 1800\n\n[agents.verifier]", "max_budget_usd"),
+    ("timeout_s = 1800\n\n[adapters]", "timeout_s = \"soon\"\n\n[adapters]", "timeout_s"),
+    ("max_mutants = 50", "max_mutants = \"many\"", "max_mutants"),
+])
+def test_bad_numeric_value_raises(sample_repo, old, new, key):
+    _edit(sample_repo, old, new)
+    with pytest.raises(ConfigError, match=key):
+        load_config(sample_repo)
+
+
+def test_agent_entry_not_table_raises(sample_repo):
+    _write(sample_repo, '[agents]\nverifier = "x"\n[adapters]\ncc = ["a"]\n')
+    with pytest.raises(ConfigError, match="agents.verifier"):
+        load_config(sample_repo)
+
+
+def test_adapter_not_list_of_strings_raises(sample_repo):
+    _write(sample_repo, '[adapters]\ncc = "claude -p"\n')
+    with pytest.raises(ConfigError, match="adapters.cc"):
+        load_config(sample_repo)
+    _write(sample_repo, '[adapters]\ncc = ["a", 1]\n')
+    with pytest.raises(ConfigError, match="adapters.cc"):
+        load_config(sample_repo)
+
+
+def test_framework_not_table_raises(sample_repo):
+    _write(sample_repo, 'framework = "x"\n')
+    with pytest.raises(ConfigError, match="framework"):
+        load_config(sample_repo)
