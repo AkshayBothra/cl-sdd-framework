@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 
 _SKIP_DIRS = {"__pycache__", ".pytest_cache"}
-_SKIP_SUFFIXES = (".pyc",)
+_SKIP_SUFFIXES = (".pyc", ".log")
 
 
 def file_sha256(path: Path) -> str:
@@ -28,18 +29,24 @@ def is_ignored(rel_parts: tuple[str, ...]) -> bool:
 
 
 def iter_files(root: Path, paths: list[str]) -> list[str]:
-    """Sorted posix relpaths (relative to root) of every file under `paths`,
-    minus caches. A path may name a file or a directory; missing ones yield nothing."""
+    """Sorted posix relpaths (relative to root) of every regular file under `paths`,
+    minus caches and *.log. Symlinks are never followed or listed. A path may name a
+    file or a directory; one that does not exist raises FileNotFoundError."""
     root = Path(root)
     found: set[str] = set()
     for rel in paths:
         base = root / rel
+        if base.is_symlink() or not base.exists():
+            raise FileNotFoundError(f"deliverable path not found: {base}")
         if base.is_file():
             candidates = [base]
-        elif base.is_dir():
-            candidates = [p for p in base.rglob("*") if p.is_file()]
         else:
-            continue
+            candidates = []
+            for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+                dirnames[:] = [d for d in dirnames
+                               if not (Path(dirpath) / d).is_symlink()]
+                candidates += [Path(dirpath) / f for f in filenames
+                               if not (Path(dirpath) / f).is_symlink()]
         for p in candidates:
             parts = p.relative_to(root).parts
             if not is_ignored(parts):

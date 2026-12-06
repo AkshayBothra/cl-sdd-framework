@@ -1,4 +1,6 @@
-from pathlib import Path
+import os
+
+import pytest
 
 from cl_sdd.hashing import deliverable_hash, file_sha256
 
@@ -68,5 +70,29 @@ def test_path_with_spaces(tmp_path):
     assert deliverable_hash(root, ["my src"]) != h
 
 
-def test_missing_path_contributes_nothing_but_is_stable(tmp_path):
-    assert deliverable_hash(tmp_path, ["nope"]) == deliverable_hash(tmp_path, ["nope"])
+def test_missing_deliverable_path_raises(tmp_path):
+    (tmp_path / "src").mkdir()
+    with pytest.raises(FileNotFoundError, match="srcc"):
+        deliverable_hash(tmp_path, ["srcc"])
+
+
+def test_log_files_do_not_change_hash(tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "m.py").write_text("a = 1\n", encoding="utf-8")
+    before = deliverable_hash(tmp_path, ["src"])
+    (src / "run.log").write_text("noise", encoding="utf-8")
+    assert deliverable_hash(tmp_path, ["src"]) == before
+
+
+def test_symlink_not_hashed(tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "m.py").write_text("a = 1\n", encoding="utf-8")
+    before = deliverable_hash(tmp_path, ["src"])
+    (tmp_path / "secret.txt").write_text("s", encoding="utf-8")
+    try:
+        os.symlink(tmp_path / "secret.txt", src / "link.txt")
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks unavailable")
+    assert deliverable_hash(tmp_path, ["src"]) == before
