@@ -26,8 +26,13 @@ from .verify import read_manifest
 SOLO_PROFILES = ("solo-lite", "exploratory")
 TEAM_PROFILES = ("team", "regulated", "oss")
 PR_FIELDS = "number,author,mergedBy,mergeCommit,mergedAt,files,reviews"
-ACCEPT_RE = re.compile(r"^[ \t]*(?:\*\*)?Decision:?(?:\*\*)?:?[ \t]*Accepted\b",
-                       re.MULTILINE | re.IGNORECASE)
+ACCEPT_RE = re.compile(
+    r"^[ \t]*(?:\*\*)?[ \t]*Decision:?(?:\*\*)?:?[ \t]*(?:\*\*)?Accepted[ \t]*\.?(?:\*\*)?[ \t]*$",
+    re.MULTILINE | re.IGNORECASE)
+FENCE_RE = re.compile(r"^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$", re.MULTILINE | re.DOTALL)
+PR_LIMIT = 200
+FILES_CAP = 100  # GraphQL returns at most this many files per PR
+G1_FILE_RE = re.compile(r"^specs/(?P<id>[^/]+)/Appendix-B(?:[-_.][^/]*)?$")
 
 
 class GhUnavailable(Exception):
@@ -53,7 +58,7 @@ def _default_gh(root: Path) -> Callable[[list[str]], Any]:
         try:
             p = subprocess.run(["gh", *args], cwd=root, capture_output=True, text=True,
                                encoding="utf-8", timeout=120)
-        except (OSError, subprocess.SubprocessError) as exc:
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
             raise GhUnavailable(f"gh unavailable: {exc}") from exc
         if p.returncode != 0:
             raise GhUnavailable(f"gh {' '.join(args[:2])} failed: "
@@ -70,7 +75,7 @@ def _default_git(root: Path) -> Callable[[list[str]], str]:
         try:
             p = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True,
                                encoding="utf-8", timeout=120)
-        except (OSError, subprocess.SubprocessError) as exc:
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
             raise GateError(f"git unavailable: {exc}") from exc
         if p.returncode != 0:
             raise GateError(f"git {args[0]} failed: {p.stderr.strip()[:200]}")
@@ -80,8 +85,11 @@ def _default_git(root: Path) -> Callable[[list[str]], str]:
 
 def _extract_at(root: Path, oid: str, paths: list[str], dest: Path) -> None:
     """Extract `paths` as of commit `oid` into dest (git archive piped through tarfile)."""
-    p = subprocess.run(["git", "archive", "--format=tar", oid, "--", *paths], cwd=root,
-                       capture_output=True, timeout=300)
+    try:
+        p = subprocess.run(["git", "archive", "--format=tar", oid, "--", *paths], cwd=root,
+                           capture_output=True, timeout=300)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise GateError(f"git archive failed: {exc}") from exc
     if p.returncode != 0:
         raise GateError(f"git archive {oid[:12]} failed: "
                         f"{p.stderr.decode('utf-8', 'replace').strip()[:200]}")
@@ -100,15 +108,27 @@ def _under(path: str, prefix: str) -> bool:
 
 
 def _touches(pr: dict, prefixes: list[str]) -> bool:
-    return any(_under(f.get("path", ""), p) for f in pr.get("files") or []
-               for p in prefixes)
+    files = pr.get("files")
+    return any(_under(f.get("path", ""), p) for f in (files if isinstance(files, list) else [])
+               if isinstance(f, dict) for p in prefixes)
 
 
 def _approved_by_other(pr: dict) -> str | None:
+    """A non-author whose latest substantive review (COMMENTED/PENDING ignored) is APPROVED."""
     author = _login(pr.get("author"))
-    for r in pr.get("reviews") or []:
+    latest: dict[str, tuple[str, int, str]] = {}
+    reviews = pr.get("reviews")
+    for i, r in enumerate(reviews if isinstance(reviews, list) else []):
+        if not isinstance(r, dict) or r.get("state") in ("COMMENTED", "PENDING"):
+            continue
         who = _login(r.get("author"))
-        if r.get("state") == "APPROVED" and who and who != author:
+        if not who:
+            continue
+        key = (str(r.get("submittedAt") or ""), i)
+        if who not in latest or key >= latest[who][:2]:
+            latest[who] = (*key, str(r.get("state")))
+    for who, (_, _, state) in latest.items():
+        if state == "APPROVED" and who != author:
             return who
     return None
 
@@ -128,7 +148,8 @@ def _verify_state(cfg: Config, spec_id: str, impl: dict, extract) -> tuple[str, 
         with tempfile.TemporaryDirectory(prefix="cl-sdd-gates-") as tmp:
             extract(cfg.root, oid, list(cfg.deliverable), Path(tmp))
             actual = deliverable_hash(Path(tmp), list(cfg.deliverable))
-    except (GateError, OSError, RuntimeError, tarfile.TarError) as exc:
+    except (GateError, OSError, RuntimeError, tarfile.TarError,
+            subprocess.SubprocessError) as exc:
         return "pending", f"could not compute deliverable hash at {oid[:12]}: {exc}"
     want = manifest["deliverable_hash"]
     if actual != want:
@@ -143,44 +164,53 @@ def _verify_state(cfg: Config, spec_id: str, impl: dict, extract) -> tuple[str, 
 def _g4(cfg: Config, spec_id: str, git) -> GateStatus:
     name = "4 Acceptance"
     rel = f"specs/{spec_id}/acceptance.md"
-    path = cfg.root / rel
-    if not path.is_file():
+    if not (cfg.root / rel).is_file():
         return GateStatus(4, name, "pending", f"{rel} not found")
     try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        return GateStatus(4, name, "pending", f"{rel} unreadable: {exc}")
-    if not ACCEPT_RE.search(text):
-        return GateStatus(4, name, "pending", f"{rel} has no 'Decision: Accepted' line")
+        committed = git(["show", f"HEAD:{rel}"])
+    except (GateError, ValueError):
+        return GateStatus(4, name, "pending", f"{rel} not committed")
     try:
-        signer = git(["log", "-1", "--format=%an", "--", rel]).strip()
-        at = git(["log", "-1", "--format=%cI", "--", rel]).strip()
-    except GateError as exc:
+        dirty = bool(git(["status", "--porcelain", "--", rel]).strip())
+    except (GateError, ValueError):
+        dirty = False
+    note = " (working tree has uncommitted changes; committed content judged)" if dirty else ""
+    if not ACCEPT_RE.search(FENCE_RE.sub("", committed)):
+        return GateStatus(4, name, "pending",
+                          f"committed {rel} has no 'Decision: Accepted' line{note}")
+    try:
+        signer = git(["log", "-1", "--format=%an", "HEAD", "--", rel]).strip()
+        at = git(["log", "-1", "--format=%cI", "HEAD", "--", rel]).strip()
+    except (GateError, ValueError) as exc:
         return GateStatus(4, name, "pending", f"git history unavailable: {exc}")
     if not signer:
         return GateStatus(4, name, "pending", f"{rel} not committed")
-    return GateStatus(4, name, "passed", f"{rel} records Decision: Accepted",
-                      signer, at or None)
+    return GateStatus(4, name, "passed",
+                      f"committed {rel} records Decision: Accepted{note}", signer, at or None)
 
 
 def _g5(gh) -> GateStatus:
     name = "5 Release"
     repo = gh(["repo", "view", "--json", "nameWithOwner"])
     slug = repo.get("nameWithOwner") if isinstance(repo, dict) else None
-    if not slug:
+    if not isinstance(slug, str) or not slug:
         return GateStatus(5, name, "pending", "could not determine owner/repo")
     deps = gh(["api", f"repos/{slug}/deployments?environment=production"])
-    if not deps:
+    if not isinstance(deps, list) or not deps or not isinstance(deps[0], dict):
         return GateStatus(5, name, "pending", "no production deployments")
     latest = deps[0]
     statuses = gh(["api", f"repos/{slug}/deployments/{latest.get('id')}/statuses"])
-    for s in statuses or []:
-        if s.get("state") == "success":
-            return GateStatus(5, name, "passed",
-                              f"production deployment {latest.get('id')} succeeded",
-                              _login(s.get("creator")), s.get("created_at"))
+    if not isinstance(statuses, list) or not statuses or not isinstance(statuses[0], dict):
+        return GateStatus(5, name, "pending",
+                          f"latest production deployment {latest.get('id')} has no status")
+    s0 = statuses[0]  # the API returns newest first
+    if s0.get("state") == "success":
+        return GateStatus(5, name, "passed",
+                          f"production deployment {latest.get('id')} succeeded",
+                          _login(s0.get("creator")), s0.get("created_at"))
     return GateStatus(5, name, "pending",
-                      f"latest production deployment {latest.get('id')} has no success status")
+                      f"latest status of production deployment {latest.get('id')} "
+                      f"is {s0.get('state')!r}")
 
 
 def gate_status(cfg: Config, spec_id: str,
@@ -203,8 +233,14 @@ def gate_status(cfg: Config, spec_id: str,
     names = {1: "1 Spec approved", 2: "2 Build", 3: "3 Verify", 4: "4 Acceptance",
              5: "5 Release"}
     try:
-        prs = gh(["pr", "list", "--state", "merged", "--limit", "200", "--json", PR_FIELDS])
-        prs = prs if isinstance(prs, list) else []
+        repo = gh(["repo", "view", "--json", "defaultBranchRef"])
+        base = ((repo or {}).get("defaultBranchRef") or {}).get("name") \
+            if isinstance(repo, dict) else None
+        if not isinstance(base, str) or not base:
+            raise GhUnavailable("could not determine the default branch")
+        prs = gh(["pr", "list", "--state", "merged", "--base", base,
+                  "--limit", str(PR_LIMIT), "--json", PR_FIELDS])
+        prs = [p for p in prs if isinstance(p, dict)] if isinstance(prs, list) else []
         gh_err = None
     except GhUnavailable as exc:
         prs, gh_err = [], str(exc)
@@ -216,8 +252,10 @@ def gate_status(cfg: Config, spec_id: str,
                                  "pending", f"GitHub unavailable: {gh_err}")
     else:
         # G1
-        b_prefix = f"specs/{spec_id}/Appendix-B"
-        g1 = [p for p in prs if any(f.get("path", "").startswith(b_prefix)
+        def _is_b(path: str) -> bool:
+            m = G1_FILE_RE.match(path)
+            return bool(m) and m.group("id") == spec_id
+        g1 = [p for p in prs if any(isinstance(f, dict) and _is_b(f.get("path", ""))
                                     for f in p.get("files") or [])]
         if g1:
             p = max(g1, key=lambda x: x.get("mergedAt") or "")
@@ -230,7 +268,20 @@ def gate_status(cfg: Config, spec_id: str,
         # G2 / G3
         impls = [p for p in prs if _touches(p, cfg.deliverable)]
         impl = max(impls, key=lambda x: x.get("mergedAt") or "") if impls else None
-        if impl is None:
+        trunc = None
+        if len(prs) >= PR_LIMIT:
+            trunc = (f"PR history truncated at {PR_LIMIT}; cannot prove latest "
+                     "implementation PR")
+        elif any(len(p.get("files") or []) >= FILES_CAP for p in prs):
+            trunc = (f"a PR file list may be truncated at {FILES_CAP} files; cannot "
+                     "prove latest implementation PR")
+        if trunc:
+            if solo:
+                rows[2] = GateStatus(2, "2+3 Build & Verify", "pending", trunc)
+            else:
+                rows[2] = GateStatus(2, names[2], "pending", trunc)
+                rows[3] = GateStatus(3, names[3], "pending", trunc)
+        elif impl is None:
             ev = "no merged PR touched the deliverable"
             if solo:
                 rows[2] = GateStatus(2, "2+3 Build & Verify", "pending", ev)
@@ -265,7 +316,7 @@ def gate_status(cfg: Config, spec_id: str,
     rows[4] = _g4(cfg, spec_id, git)
     try:
         rows[5] = _g5(gh)
-    except GhUnavailable as exc:
+    except (GhUnavailable, AttributeError, TypeError) as exc:
         rows[5] = GateStatus(5, names[5], "pending", f"GitHub unavailable: {exc}")
     return [rows[g] for g in sorted(rows)]
 
@@ -294,7 +345,8 @@ def cmd_gates(argv: list[str]) -> int:
             raise SpecError(f"{spec_id}: spec directory not found at "
                             f"{root / 'specs' / spec_id}")
         rows = gate_status(cfg, spec_id)
-    except (ConfigError, SpecError, OSError) as exc:
+    except (ConfigError, SpecError, GateError, GhUnavailable, OSError, ValueError,
+            subprocess.SubprocessError) as exc:
         print(f"cl-sdd gates: {exc}", file=sys.stderr)
         return 2
     print(_format(rows))

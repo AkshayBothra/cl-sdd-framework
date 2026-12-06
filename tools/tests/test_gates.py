@@ -6,7 +6,7 @@ import pytest
 
 from cl_sdd import __main__ as cli
 from cl_sdd.config import ConfigError, load_config
-from cl_sdd.gates import GhUnavailable, gate_status
+from cl_sdd.gates import GateError, GhUnavailable, _extract_at, gate_status
 from cl_sdd.hashing import deliverable_hash
 
 SPEC = "SPEC-001"
@@ -52,7 +52,7 @@ def fake_gh(prs=(), deployments=(), statuses=()):
         if args[:2] == ["pr", "list"]:
             return list(prs)
         if args[:2] == ["repo", "view"]:
-            return {"nameWithOwner": "o/r"}
+            return {"nameWithOwner": "o/r", "defaultBranchRef": {"name": "main"}}
         if args[0] == "api" and args[1].endswith("/statuses"):
             return list(statuses)
         if args[0] == "api" and "/deployments" in args[1]:
@@ -61,10 +61,22 @@ def fake_gh(prs=(), deployments=(), statuses=()):
     return gh
 
 
-def fake_git(committed=None):
-    """committed: {'--format=%an': name, '--format=%cI': ts} or None for uncommitted."""
+LAST_ACCEPT = {"text": ""}
+
+
+def fake_git(committed=None, show=None, dirty=False):
+    """committed: {'--format=%an': name, '--format=%cI': ts} or None for uncommitted.
+    show: committed file content (default: what accept() last wrote)."""
     def git(args):
-        if args[0] == "log" and committed:
+        if committed is None and args[0] in ("show", "log"):
+            if args[0] == "show":
+                raise GateError("path not in HEAD")
+            return ""
+        if args[0] == "show":
+            return LAST_ACCEPT["text"] if show is None else show
+        if args[0] == "status":
+            return " M specs/x\n" if dirty else ""
+        if args[0] == "log":
             return committed[args[2]] + "\n"
         return ""
     return git
@@ -81,6 +93,7 @@ def by_gate(rows):
 
 
 def accept(cfg, text="Decision: Accepted\n"):
+    LAST_ACCEPT["text"] = text
     (cfg.root / "specs" / SPEC / "acceptance.md").write_text(text, encoding="utf-8")
 
 
@@ -256,3 +269,141 @@ def test_cli_unknown_profile_exit_2(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert cli.main(["gates", SPEC]) == 2
     assert "profile" in capsys.readouterr().err
+
+
+def test_g4_uncommitted_edit_stays_pending(tmp_path):
+    cfg = make_repo(tmp_path)
+    accept(cfg)  # working tree says Accepted
+    git = fake_git(COMMITTED, show="Decision: Pending\n", dirty=True)
+    rows = by_gate(gate_status(cfg, SPEC, fake_gh(), git, extract_ok))
+    assert rows[4].state == "pending" and "uncommitted" in rows[4].evidence
+
+
+def test_g4_committed_accepted_dirty_notes(tmp_path):
+    cfg = make_repo(tmp_path)
+    accept(cfg)
+    rows = by_gate(gate_status(cfg, SPEC, fake_gh(), fake_git(COMMITTED, dirty=True),
+                               extract_ok))
+    assert rows[4].state == "passed" and "uncommitted" in rows[4].evidence
+
+
+@pytest.mark.parametrize("text", [
+    "Decision: Accepted | Rejected\n",
+    "**Decision:** Accepted / Rejected\n",
+    "```\nDecision: Accepted\n```\n",
+    "~~~\n**Decision:** Accepted\n~~~\n",
+])
+def test_g4_template_forms_pending(tmp_path, text):
+    cfg = make_repo(tmp_path)
+    accept(cfg, text)
+    rows = by_gate(gate_status(cfg, SPEC, fake_gh(), fake_git(COMMITTED), extract_ok))
+    assert rows[4].state == "pending"
+
+
+@pytest.mark.parametrize("text", ["**Decision: Accepted**\n", "Decision: Accepted.\n",
+                                  "**Decision:** Accepted\n"])
+def test_g4_accepted_forms_pass(tmp_path, text):
+    cfg = make_repo(tmp_path)
+    accept(cfg, text)
+    rows = by_gate(gate_status(cfg, SPEC, fake_gh(), fake_git(COMMITTED), extract_ok))
+    assert rows[4].state == "passed"
+
+
+def test_pr_history_truncated_caps_g2_g3(tmp_path):
+    cfg = make_repo(tmp_path, "team")
+    prs = [IMPL] + [pr(100 + i, ["docs/x.md"]) for i in range(199)]
+    rows = by_gate(gate_status(cfg, SPEC, fake_gh(prs), fake_git(), extract_ok))
+    assert rows[2].state == rows[3].state == "pending"
+    assert "truncated at 200" in rows[2].evidence
+    (tmp_path / "s").mkdir()
+    solo = make_repo(tmp_path / "s")
+    rows = by_gate(gate_status(solo, SPEC, fake_gh(prs), fake_git(), extract_ok))
+    assert rows[2].state == "pending"
+
+
+def test_file_list_truncated_caps(tmp_path):
+    cfg = make_repo(tmp_path, "team")
+    big = pr(5, [f"docs/f{i}.md" for i in range(100)])
+    rows = by_gate(gate_status(cfg, SPEC, fake_gh([IMPL, big]), fake_git(), extract_ok))
+    assert rows[2].state == "pending" and "truncated" in rows[2].evidence
+
+
+def test_base_branch_passed_to_gh(tmp_path):
+    cfg = make_repo(tmp_path)
+    seen = []
+    inner = fake_gh([IMPL])
+
+    def gh(args):
+        seen.append(args)
+        return inner(args)
+    gate_status(cfg, SPEC, gh, fake_git(), extract_ok)
+    lst = next(a for a in seen if a[:2] == ["pr", "list"])
+    assert lst[lst.index("--base") + 1] == "main"
+
+
+def test_approve_then_changes_requested_pending(tmp_path):
+    cfg = make_repo(tmp_path, "team")
+    impl = pr(2, ["src/a.py"], reviews=[("dave", "APPROVED"), ("dave", "CHANGES_REQUESTED")])
+    impl["reviews"][0]["submittedAt"] = "2026-01-10T01:00:00Z"
+    impl["reviews"][1]["submittedAt"] = "2026-01-10T02:00:00Z"
+    rows = by_gate(gate_status(cfg, SPEC, fake_gh([impl]), fake_git(), extract_ok))
+    assert rows[2].state == "pending" and rows[3].state == "pending"
+
+
+def test_approve_then_comment_still_approved(tmp_path):
+    cfg = make_repo(tmp_path, "team")
+    impl = pr(2, ["src/a.py"], reviews=[("dave", "APPROVED"), ("dave", "COMMENTED")])
+    impl["reviews"][0]["submittedAt"] = "2026-01-10T01:00:00Z"
+    impl["reviews"][1]["submittedAt"] = "2026-01-10T02:00:00Z"
+    rows = by_gate(gate_status(cfg, SPEC, fake_gh([impl]), fake_git(), extract_ok))
+    assert rows[2].state == "passed"
+
+
+def test_g5_newest_status_failure_not_passed(tmp_path):
+    cfg = make_repo(tmp_path)
+    gh = fake_gh(deployments=[{"id": 9}], statuses=[
+        {"state": "failure", "creator": {"login": "x"}},
+        {"state": "success", "creator": {"login": "y"}}])
+    rows = by_gate(gate_status(cfg, SPEC, gh, fake_git(), extract_ok))
+    assert rows[5].state == "pending"
+
+
+def test_g1_appendix_b_name_rule(tmp_path):
+    cfg = make_repo(tmp_path)
+    for name, want in [("Appendix-Bfoo.md", "pending"), ("Appendix-B.md", "passed"),
+                       ("Appendix-B-Feature-Spec.md", "passed")]:
+        p = pr(1, [f"specs/{SPEC}/{name}"])
+        rows = by_gate(gate_status(cfg, SPEC, fake_gh([p]), fake_git(), extract_ok))
+        assert rows[1].state == want, name
+
+
+def test_malformed_gh_shapes_pending(tmp_path):
+    cfg = make_repo(tmp_path, "team")
+
+    def gh(args):
+        if args[:2] == ["repo", "view"]:
+            return {"nameWithOwner": "o/r", "defaultBranchRef": {"name": "main"}}
+        return {"unexpected": 1}
+    rows = gate_status(cfg, SPEC, gh, fake_git(), extract_ok)
+    assert all(r.state == "pending" for r in rows if r.gate != 4)
+
+
+def test_extract_at_real_git_repo(tmp_path):
+    import shutil
+    import subprocess
+    if not shutil.which("git"):
+        pytest.skip("git not on PATH")
+    cfg = make_repo(tmp_path)
+
+    def g(*a):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@x", *a],
+                       cwd=tmp_path, check=True, capture_output=True)
+    g("init", "-q")
+    g("add", "src")
+    g("commit", "-qm", "c")
+    (tmp_path / "src" / "a.py").write_text("changed\n", encoding="utf-8")  # post-commit drift
+    dest = tmp_path / "out"
+    dest.mkdir()
+    _extract_at(tmp_path, "HEAD", ["src"], dest)
+    (tmp_path / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    assert deliverable_hash(dest, ["src"]) == deliverable_hash(tmp_path, ["src"])
