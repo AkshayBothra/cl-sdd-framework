@@ -4,20 +4,23 @@
 
 *Spec is the contract. Verification is independent. Testing is continuous. Decisions are recorded. Done means demonstrated.*
 
-By **Akshay Bothra** · Version 1.3 · Licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · Source: [github.com/AkshayBothra/cl-sdd-framework](https://github.com/AkshayBothra/cl-sdd-framework)
+By **Akshay Bothra** · Version 1.4 · Licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · Source: [github.com/AkshayBothra/cl-sdd-framework](https://github.com/AkshayBothra/cl-sdd-framework)
 
 |  |  |
 |---|---|
 | Purpose | Give any team building with AI agents a systematic development and release process with a closing loop and proper sign-off — so product readiness is established by evidence, not assumed. |
 | Who this is for | Product owners, tech leads, and agent operators adopting spec-driven development for any kind of software work: product features, platforms, internal tools, integrations, and data work. |
-| How to use it | Adopt the non-negotiable core first (Section 12), calibrate governance, runtime security, and lifecycle rules for enterprise workloads (Section 14), pilot one feature end to end, then expand. Copy the templates in Appendices A–O into your repo and tracker and fill them in per feature. |
-| Version | 1.3 — Complete Enterprise Edition: Framework guide, enterprise governance, runtime security & lifecycle addendum (Section 14.1–14.8), and hardened template pack (Appendices A–O). Review and version this document itself like a spec: amend it deliberately, never silently. |
+| How to use it | Pick a profile (Section 0), adopt the non-negotiable core first (Section 12), pilot one feature end to end, then expand. Treat Section 14 as reference controls for regulated and enterprise workloads, adopted per profile. Copy the templates in Appendices A–P into your repo and tracker and fill them in per feature. The `cl-sdd` command-line tool checks the core rules locally and in CI (Section 8.3). |
+| Version | 1.4 — Core and profiles (Section 0), spike track, acceptance at agent speed, living behaviour docs, tool enforcement (Section 8.3), enterprise reference controls (Section 14.1–14.8), and template pack (Appendices A–P). Changes are listed in CHANGELOG.md in the source repository. Review and version this document itself like a spec: amend it deliberately, never silently. |
 
 > **The problem in one sentence:** In spec-driven agent development, code arrives faster than confidence — specs go in and code comes out, but without verification, acceptance, and observation closing the loop, nobody can say whether the product is actually ready. CL-SDD closes that loop.
 
 ## Contents
 
 - [How CL-SDD fits together — at a glance](#how-cl-sdd-fits-together--at-a-glance)
+- [0  Core and profiles](#0--core-and-profiles)
+  - [0.1  The core — the same in every profile](#01--the-core--the-same-in-every-profile)
+  - [0.2  Profiles](#02--profiles)
 - [1  Why Agile and traditional SDLC fail for agent development](#1--why-agile-and-traditional-sdlc-fail-for-agent-development)
   - [1.1  Agile optimises for coordination; agents need contracts](#11--agile-optimises-for-coordination-agents-need-contracts)
   - [1.2  Velocity is meaningless when generation is near-instant](#12--velocity-is-meaningless-when-generation-is-near-instant)
@@ -27,6 +30,7 @@ By **Akshay Bothra** · Version 1.3 · Licensed [CC BY 4.0](https://creativecomm
 - [2  Principles — the rules of the framework](#2--principles--the-rules-of-the-framework)
 - [3  The loop](#3--the-loop)
   - [3.1  Loop rules](#31--loop-rules)
+  - [3.2  Spike track — exploring before a spec exists](#32--spike-track--exploring-before-a-spec-exists)
 - [4  The five gates — sign-off, none skippable](#4--the-five-gates--sign-off-none-skippable)
   - [4.1  Gate 1 — Spec gate](#41--gate-1--spec-gate)
   - [4.2  Gate 2 — Build gate](#42--gate-2--build-gate)
@@ -47,9 +51,11 @@ By **Akshay Bothra** · Version 1.3 · Licensed [CC BY 4.0](https://creativecomm
   - [7.1  The ADR rules](#71--the-adr-rules)
   - [7.2  Specs and ADRs stay consistent — in both directions](#72--specs-and-adrs-stay-consistent--in-both-directions)
   - [7.3  ADR review cadence](#73--adr-review-cadence)
+  - [7.4  Living behaviour docs — the current-state picture](#74--living-behaviour-docs--the-current-state-picture)
 - [8  Traceability and Definition of Done](#8--traceability-and-definition-of-done)
   - [8.1  Traceability — the closing mechanism](#81--traceability--the-closing-mechanism)
   - [8.2  Definition of Done — three levels](#82--definition-of-done--three-levels)
+  - [8.3  Enforcement — what the tooling checks, and what it does not](#83--enforcement--what-the-tooling-checks-and-what-it-does-not)
 - [9  Release process](#9--release-process)
   - [9.1  Hotfixes](#91--hotfixes)
   - [9.2  Stateful Schema & Zero-Downtime Migrations (Expand-and-Contract)](#92--stateful-schema--zero-downtime-migrations-expand-and-contract)
@@ -94,6 +100,7 @@ By **Akshay Bothra** · Version 1.3 · Licensed [CC BY 4.0](https://creativecomm
 - [Appendix M  Loop Review (Retrospective) Template](#appendix-m--loop-review-retrospective-template)
 - [Appendix N  Changelog / Release Notes Template](#appendix-n--changelog--release-notes-template)
 - [Appendix O  Enterprise Governance, Risk & Compliance (GRC) Addendum Template](#appendix-o--enterprise-governance-risk--compliance-grc-addendum-template)
+- [Appendix P  Spike Record](#appendix-p--spike-record)
 - [Framework at a glance — the one-page summary](#framework-at-a-glance--the-one-page-summary)
 
 *How to use the templates: each appendix is self-contained. Copy it, rename it with the feature or release ID, and fill every field. A blank field is an unfinished gate — not an optional extra. Fields marked \* are required for the relevant gate to pass.*
@@ -102,15 +109,47 @@ By **Akshay Bothra** · Version 1.3 · Licensed [CC BY 4.0](https://creativecomm
 
 | Layer | What it does | Where |
 |---|---|---|
+| Core and profiles | Fixes the rules every adopter keeps, and lets each team choose how much ceremony surrounds them. | Section 0 |
 | Loop | Moves work from idea to observed production behaviour and back into new specs. | Section 3 |
 | Gates | Stop work that is not ready. Five signed checkpoints; none can be skipped or signed retroactively. | Section 4 |
 | Test bed | Accumulates every feature's tests into a growing E2E regression suite — the product's safety net. | Section 6 |
 | ADRs | Keep design decisions explicit, current, and traceable to the specs that rely on them. | Section 7 |
 | Traceability | Links every acceptance criterion to tests, code, and a verification result. No evidence, not done. | Section 8 |
+| Tooling | The `cl-sdd` command checks traceability, runs the blind verifier, binds its verdict to the code, and reports gate status from GitHub records. | Section 8.3 |
 | Metrics | Show where the loop leaks — spec gaps, verification escapes, flaky tests, stale ADRs. | Section 11 |
-| Enterprise GRC | Calibrates gate rigor by risk tier, enforces Policy-as-Code, isolates agent sandboxes, and maps Agile roles/CapEx. | Section 14 & App. O |
-| Runtime Security | Isolates agent sandboxes/egress, pins AgBOM digests, enforces security invariants, and drives containment-first CVE loops. | Section 14.7 & App. E/L/O |
+| Enterprise GRC | Reference controls, adopted per profile: risk-tiered gate rigor, Policy-as-Code, agent sandbox isolation, and the Agile role and CapEx mapping. | Section 14 & App. O |
+| Runtime Security | Reference controls, adopted per profile: sandbox and egress isolation, AgBOM digest pinning, security invariants, and containment-first CVE loops. | Section 14.7 & App. E/L/O |
 | Lifecycle & Drift | Enforces Expand-and-Contract DB migrations, feature-flag TTLs, bounded context manifests, and AI/data drift controls. | Sections 6.3, 9 & 14.8 |
+
+## 0  Core and profiles
+
+CL-SDD has a fixed core and a choice of profiles. The core is what makes the process CL-SDD; the profile decides how much ceremony surrounds the core for a given team. Choose one profile per repository and record it in `cl-sdd.config.toml` (for example `profile = "team"`); the `cl-sdd` tool reads it.
+
+### 0.1  The core — the same in every profile
+
+- **Principles P1–P7** (Section 2).
+- **The loop:** INTAKE → SPEC → BUILD → VERIFY → ACCEPT → RELEASE → OBSERVE (Section 3).
+- **A blind verifier:** the builder never verifies its own work, and the verifier sees the spec and the deliverable, not the builder's reasoning (Section 5.1).
+- **The cumulative test bed** (Section 6).
+- **Three levels of done:** story, feature, release (Section 8.2).
+
+No delivery profile removes any of these. A profile changes who signs, how many gates are separate decisions, and which appendices and Section 14 controls apply. The exploratory profile is not a delivery profile: it produces specs, never shipped code.
+
+### 0.2  Profiles
+
+| Profile | Gates used | Human signers | Appendices required | Tooling | Section 14 controls |
+|---|---|---|---|---|---|
+| solo-lite — one person working with agents | Gate 1; Gates 2 and 3 as one combined check; Gate 4; Gate 5 | The owner signs every human gate. The verifier is still a separate, blind agent session. | B, C, D, E; an acceptance record; K for amendments; P for spikes | trace, verify, ci (in CI), gates (reports Gates 2 and 3 as one row), new-spec | None required. Adopt individual controls where the work needs them. |
+| team — a product team with a product owner and a tech reviewer | All five gates | Product owner: Gates 1, 4 and 5. Tech reviewer, never the author: Gates 2 and 3. | B, C, D, E, H and K always; A and F–N as the work needs | All commands. ci blocks in CI; gates requires a non-author approval for Gates 2 and 3. | Optional. Risk tiering (14.1) is recommended. |
+| regulated — regulated or high-blast-radius work | All five gates, calibrated by risk tier (14.1) | As team, plus InfoSec / Compliance co-signers for Tier 1 (14.1) | A–O; Appendix O for every Tier 1 and Tier 2 spec | As team, plus verify --black-box for Tier 1 and mutate as a regular check | Section 14 reference controls, selected per tier and provided by the adopter. The tooling does not implement them, and gates does not check co-signers. |
+| exploratory — answering a question before committing to a spec | None | None. The person who ran the spike records its outcome. | P | new-spec --type spike; the ci spike guard | None |
+| oss — an open-source project | All five gates | A maintainer acts as product owner. Gates 2 and 3: approval by a maintainer who is not the PR author. Gate 4: maintainer acceptance. Gate 5: the release tag. | B, C, D, E and H; K for amendments | As team. gates does not read release tags, so Gate 5 shows pending unless a production deployment is recorded on GitHub. | None required |
+
+- **Solo-lite:** GitHub does not let anyone approve their own pull request, so Gates 2 and 3 become one check: `cl-sdd ci` green (traceability and a verification manifest with verdict Pass, bound to the code being merged) before the owner merges. Combining the gates does not combine the roles: builder and verifier remain separate agent sessions, and the verifier stays blind.
+- **Team and regulated:** the profile tables in Section 4 and the tier table in Section 14.1 apply in full. Regulated differs from team in the Tier 1 co-signers, Appendix O and the Section 14 controls, not in the core.
+- **Exploratory:** spikes only (Section 3.2). No gates, nothing ships, and the only output is a spec or a recorded "no".
+- **OSS:** the maintainers are the product owner. Acceptance is a maintainer using the change; release is the tagged version.
+- **Changing profile:** edit `profile` in `cl-sdd.config.toml`. The GitHub gate mapping in Section 8.3 follows it.
 
 ## 1  Why Agile and traditional SDLC fail for agent development
 
@@ -184,6 +223,16 @@ INTAKE  →  SPEC  →  BUILD  →  VERIFY  →  ACCEPT  →  RELEASE  →  OBSE
 
 > **The closing loop, precisely:** VERIFY proves the build matches the spec. ACCEPT proves the spec matches the need. OBSERVE proves both survived reality. All three are required; each catches a different class of failure, and none substitutes for another.
 
+### 3.2  Spike track — exploring before a spec exists
+
+Some questions cannot be specified before someone tries something: will this library handle our load, can this API do what we need. Forcing that work through the gates produces fake specs. Doing it outside the framework produces prototype code that quietly ships. A spike is the permitted middle path.
+
+- **What it is:** a time-boxed experiment, two days at most, that answers one stated question. Work type `Spike` (Section 14.3), recorded on Appendix P.
+- **Where it lives:** `spikes/SPIKE-###/`, created by `cl-sdd new-spec SPIKE-### "<question>" --type spike`.
+- **No gates:** a spike is not a delivery, so it passes no gates and needs no verifier.
+- **It never ships:** production code may not import from `spikes/`. `cl-sdd ci` fails the pull request if any Python file outside `spikes/` imports the `spikes` package. The check reads Python only; other languages need their own guard. To use what a spike learned, write a spec and build it again through the loop.
+- **Its only output is a decision:** a spec raised (SPEC-###) or a recorded "no" with the reason, written on the Appendix P record by the person who decided.
+
 ## 4  The five gates — sign-off, none skippable
 
 Gates are the loop's control points. A gate is not a meeting and not a status update: it is a decision, made by a named signer, on named evidence, recorded in the Gate Sign-off Log (Appendix H). Five rules apply to every gate:
@@ -248,8 +297,8 @@ Gates are the loop's control points. A gate is not a meeting and not a status up
 
 **Question it answers:** Does the real feature, used by the product owner, do what the need actually required?
 
-- **Evidence required:** the working feature in a production-like environment; the acceptance criteria list, worked through live; the Gate 3 verification report.
-- **Pass criteria:** product owner has personally exercised every criterion; the feature solves the original intake problem, not merely the spec's letter; any gap is recorded as a spec amendment or a new backlog entry — not fixed informally on the spot.
+- **Evidence required:** the working feature in a production-like environment; the acceptance criteria list, worked through live; the Gate 3 verification report and its acceptance script; the updated behaviour doc for the spec's feature area (Section 7.4).
+- **Pass criteria:** product owner has personally exercised every criterion, or the sample the sampling rule below allows; the feature solves the original intake problem, not merely the spec's letter; any gap is recorded as a spec amendment or a new backlog entry — not fixed informally on the spot.
 - **Automatic fail:** acceptance by proxy (someone else tried it); acceptance of a demo, mock, or video instead of the real feature; acceptance skipped because 'tests passed' — tests prove the code works, acceptance proves the product works.
 
 | Activity | Product owner | Verifier agent | Builder agent | Release owner |
@@ -257,6 +306,12 @@ Gates are the loop's control points. A gate is not a meeting and not a status up
 | Acceptance demo (live feature) | C | R | I | I |
 | Use feature vs. criteria | R | C | I | I |
 | Sign Gate 4 | A / R (signer) | I | I | I |
+
+**Acceptance at agent speed.** Agents can produce verified features faster than a product owner can accept them. Three rules keep Gate 4 real without making it the bottleneck:
+
+- **Keep specs small.** Aim for seven acceptance criteria or fewer per spec. A spec with more is usually two specs (P7): split it at Gate 1.
+- **Use the acceptance script.** `cl-sdd verify` asks the verifier for an acceptance script — numbered steps per criterion: setup, action, expected observable result — and copies it to `specs/SPEC-###/verification/acceptance-script.md`. The product owner follows it against the real feature; for a well-sized spec that takes minutes. The script tells the product owner what to check. It is not evidence that anything was checked.
+- **Sampling rule.** A criterion is eligible for sampling if it belongs to a Tier 3 spec, or is a Tier 2 criterion marked Criterion Type `Deterministic` (Appendix C.2), and in either case is covered by a passing referee test (a held-out test written independently of the builder) or a passing verifier adversarial test recorded in the verification report. For the eligible criteria in a spec, the product owner may exercise a sample of at least one in three (and never fewer than one), chooses the sample after reading the verification report, and lists the sampled criteria in the acceptance record. Criteria that are not eligible are always exercised. Tier 1 criteria are never sampled.
 
 ### 4.5  Gate 5 — Release gate
 
@@ -295,6 +350,12 @@ Gates are the loop's control points. A gate is not a meeting and not a status up
 **4.  Defect finder ≠ defect fixer (for verification defects).** The verifier reports; the builder fixes; the verifier re-verifies the fix. The verifier does not patch code and then pass its own patch.
 
 **5.  One person may hold several roles — except conflicting pairs.** In a solo setup the same human may be product owner, spec author, tech reviewer, and release owner. The conflicting pairs above still hold, and the builder/verifier split must hold even when both are agents run by the same human: separate sessions, verifier blind to builder reasoning.
+
+**6.  Check the verifier, too.** A blind verifier can still be a weak one.
+
+- **Mutation catch rate:** `cl-sdd mutate SPEC-###` seeds small defects into the spec's Python code and reports what fraction the test bed — builder tests plus the verifier's adversarial tests — catches. A low or falling rate means the tests are not testing behaviour. It is a measurement, not a gate: track it per spec and act on the trend.
+- **Black-box mode for Tier 1:** `cl-sdd verify --black-box` withholds the source code. The verifier tests the running application over HTTP against the spec and its contracts, so it cannot be anchored by how the code was written.
+- **Same-vendor blind spots:** a verifier on the same model family as the builder tends to share its blind spots, however well the contexts are separated. For Tier 1, verify with a model from a different vendor where you can. The tooling is vendor-neutral by configuration — an adapter is a command template — but only the Claude Code adapter ships today, and cross-vendor verification has not been demonstrated with it.
 
 > **Why the verifier is blind:** a verifier that can see how the builder solved the problem tends to verify the solution instead of the spec — re-checking the builder's logic rather than testing the required behaviour. Blindness is what makes verification independent rather than a second reading of the same assumptions.
 
@@ -394,6 +455,15 @@ Once per release, or monthly if releases are less frequent, the tech reviewer (o
 
 **☐**   ADR freshness count is recorded for the metrics in Section 11.
 
+### 7.4  Living behaviour docs — the current-state picture
+
+Specs describe changes and ADRs describe decisions. Neither tells a new builder or a new team member how a feature area behaves today: after twenty specs have touched one area, the answer is spread across twenty folders and their amendments. A behaviour doc keeps that answer in one place.
+
+- **One per feature area:** `docs/behaviour/<area>.md`, where `<area>` is the spec's Feature area field (Appendix B). Plain language: what the area does now, its rules and limits, and the spec IDs that established each behaviour. The repository's `docs/behaviour/README.md` gives a one-paragraph template.
+- **Updated at Gate 4:** when the product owner accepts a spec, the area's behaviour doc is updated in the same change to describe the accepted behaviour. It states what is true, not what is planned.
+- **Checked lightly:** `cl-sdd ci` warns, without failing, when a pull request changes the deliverable for a spec that names a feature area but does not touch that area's behaviour doc.
+- **Not a substitute** for the spec, the test bed or the ADRs. If a behaviour doc and the tests disagree, find out which is wrong and fix it.
+
 ## 8  Traceability and Definition of Done
 
 ### 8.1  Traceability — the closing mechanism
@@ -407,7 +477,7 @@ Traceability is what turns 'we think it's done' into 'here is the proof, criteri
 | Criterion → Verification result | An independent verifier passed or failed it, with evidence, on a date. |
 | Criterion → ADR(s) | Which design decisions the implementation relies on. |
 
-- Generate the matrix automatically where the tooling allows (from spec IDs, test metadata, and change links); maintain it manually where it does not. Auto-generated is better, but a maintained manual matrix beats an aspirational automated one that nobody checks.
+- Generate the matrix automatically where the tooling allows (from spec IDs, test metadata, and change links); maintain it manually where it does not. `cl-sdd trace SPEC-### --write` generates the criterion → test column into `specs/SPEC-###/traceability.md`; the other columns are still filled by hand. Auto-generated is better, but a maintained manual matrix beats an aspirational automated one that nobody checks.
 - Criterion IDs are stable and never reused (for example SPEC-042-AC3). Tests and commits reference the IDs they serve.
 - A criterion with an empty cell — no test, no code link, no verification result — is not done, whatever the builder reports. Gate 3 cannot pass with an incomplete row.
 
@@ -422,6 +492,59 @@ Traceability is what turns 'we think it's done' into 'here is the proof, criteri
 | Release done | Feature done, plus: Gate 5 passed, release observed in production for the defined observation window with no unresolved severity-1/2 issue, observation log completed. | Product owner / release owner after OBSERVE |
 
 > **Rule:** Only 'release done' counts as shipped value in reporting. 'Story done' work is inventory, not progress — count it separately so a pile of built-but-unreleased features is visible, not hidden inside a progress number.
+
+### 8.3  Enforcement — what the tooling checks, and what it does not
+
+A rule nobody checks decays into a suggestion. CL-SDD ships a command-line tool, `cl-sdd` (Python standard library only, run as `scripts/cl-sdd <command>`), that turns part of the framework into checks. This section lists exactly which rules are checked, where, and what remains a human responsibility. A rule that is not in the first table is not enforced by the tooling.
+
+| Rule | Command | What it checks | Where it runs |
+|---|---|---|---|
+| P1 — every change names a spec | `cl-sdd ci` (spec-id) | The PR title or branch carries a SPEC-### or SEC-HOTFIX-### ID and `specs/<ID>/` exists. A PR whose title or branch contains `chore/adopt-cl-sdd` skips this check but fails if it changes the deliverable. | CI, every pull request, blocking |
+| P6 — every criterion has a test | `cl-sdd trace SPEC-###` (also run inside `ci`) | Every acceptance criterion has at least one test under `tests/` tagged `SPEC-###-AC#` (test name, marker, docstring or comment). Fails on a criterion with no test, a tag for a criterion the spec does not define, and a spec with no criteria. Reads Python test files only. `--write` saves the Appendix H.1 matrix. | Locally; in CI through `ci`, blocking |
+| P3 — independent, blind verification | `cl-sdd verify SPEC-###` | Builds a temporary workspace from an allowlist: spec Appendices B, C and D, contracts listed in Appendix B, referenced ADRs, and in white-box mode the deliverable and `tests/`. Never copies `.git`, log files, PR text or builder notes. Runs the fast and integration suites in the repository, then the verifier agent through the configured adapter (only `claude-code` ships). The report must contain a `Verdict:` line. Writes `specs/<ID>/verification/manifest.json`: deliverable hash, hashes of every workspace file, prompt hash, adapter, model, cost, duration and suite exit codes. A failing configured suite forces the verdict to Fail even if the agent said Pass; `agent_verdict` keeps the agent's own answer. | Locally, opt-in: it costs model usage. CI does not run agents. |
+| P3 — Tier 1 black-box verification | `cl-sdd verify SPEC-### --black-box` | Copies no source. Starts the application from `[app].start`, waits for its health path, and gives the verifier the base URL (also in `CL_SDD_BASE_URL`). Adversarial tests are saved to `tests/e2e/adversarial/<ID>/` and skip when the URL is not set. The application's process tree is always stopped afterwards. | Locally, opt-in |
+| Gate 3 — the verdict applies to this code | `cl-sdd ci` (verify-binding) | If the PR changes the deliverable (`[verify].deliverable`): a manifest exists, its verdict is Pass, and its deliverable hash equals the current code's. Code changed after verification fails the check. | CI, every pull request, blocking |
+| Spikes never ship | `cl-sdd ci` (spike-guard) | No Python file outside `spikes/` imports `spikes`. | CI, every pull request, blocking |
+| One source for agent rules | `cl-sdd sync-rules` (`--check` also runs inside `ci`) | `CLAUDE.md`, `AGENTS.md` and `.cursor/rules/cl-sdd.mdc` are generated from `rules/cl-sdd-rules.md`; the check fails if any is out of date. | Locally; in CI through `ci`, blocking |
+| Behaviour docs kept current | `cl-sdd ci` (behaviour-doc) | The PR changes the deliverable for a spec with a feature area but not `docs/behaviour/<area>.md`. | CI, warning only |
+| P4 — the test bed stays green | `scripts/run-suite.sh` | Runs the fast suite (Gate 2 job) and the integration suite (Gate 3 job) on every pull request, and the E2E suite nightly. | CI |
+| Gate status from records | `cl-sdd gates SPEC-###` | Reads merged pull requests, reviews and production deployments through the GitHub CLI, plus the repository. Reports each gate as passed, pending or failed; anything it cannot prove is pending. | Locally (needs `gh` signed in) |
+| Test-bed strength | `cl-sdd mutate SPEC-###` | Seeds small defects (flipped comparisons and boolean operators, a dropped `not`, an integer off by one, a guard's `raise` replaced by `pass`) into a copy of the spec's Python files and reports the share the tests catch. The unmutated baseline must pass, and a canary run proves the tests exercise the mutated copy. A measurement, not a gate: it exits 0 whatever the score. | Locally, optional |
+| Scaffolding | `cl-sdd new-spec` | Creates a spec folder from the templates, or a spike folder with `--type spike`. | Locally |
+
+**Gates mapped to GitHub records.** `cl-sdd gates` reads the profile from `cl-sdd.config.toml`. For team, regulated and oss:
+
+| Gate | GitHub mechanism (configure on the repository) | Signer | What `cl-sdd gates` checks |
+|---|---|---|---|
+| 1 Spec | The PR that adds `specs/SPEC-###/` is merged, with required CODEOWNERS approval on `specs/` | Product owner | A merged PR to the default branch touched `specs/<ID>/Appendix-B*`. It does not check who approved. |
+| 2 Build | Implementation PR: `cl-sdd ci` green and required approval from the tech reviewer | Tech reviewer | The latest merged PR that changed the deliverable has an approving review from someone other than its author. |
+| 3 Verify | The same PR: verification manifest present, deliverable hash matches, verdict Pass; tech reviewer approval | Tech reviewer | The manifest's hash equals the deliverable at that PR's merge commit, the verdict is Pass, and the PR has a non-author approval. |
+| 4 Accept | Acceptance record `specs/SPEC-###/acceptance.md` committed through a PR the product owner approves | Product owner | The committed `acceptance.md` contains a `Decision: Accepted` line; the signer shown is the commit author. It does not check who approved the PR. |
+| 5 Release | GitHub Environment `production` with a required reviewer | Product owner | The latest deployment to `production` has status success; it shows who created that status. It does not check the environment's protection rules. |
+
+For solo-lite (GitHub does not allow approving your own pull request):
+
+| Gate | GitHub mechanism (configure on the repository) | Signer | What `cl-sdd gates` checks |
+|---|---|---|---|
+| 1 Spec | The owner merges the spec PR | Owner | As for team. |
+| 2+3 Build and Verify | One combined check: `cl-sdd ci` (traceability and the hash-bound verification manifest) green before the owner merges | Owner | The manifest's hash equals the deliverable at the merge commit and the verdict is Pass. No approval is required. |
+| 4 Accept | `specs/SPEC-###/acceptance.md` committed by the owner, with the acceptance-script results | Owner | As for team. |
+| 5 Release | GitHub Environment `production` with the owner as required reviewer | Owner | As for team. |
+
+Limits of `gates`: it reads at most 200 merged pull requests, and if the history is longer, or a pull request lists 100 or more files, Gates 2 and 3 show pending because the latest implementation PR cannot be proved. Gates 2 and 3 are judged on the most recent merged PR that changed the deliverable, whichever spec it served; once a later spec changes the deliverable, an earlier spec's Gate 3 shows failed until it is verified again. With this mapping the GitHub records are the sign-off record, and `cl-sdd gates` prints their current state; a hand-kept Appendix H.2 log is optional.
+
+**Not enforced by the tooling.** Say this plainly to anyone piloting CL-SDD:
+
+- **Human judgement at Gates 1, 4 and 5.** The tooling can show that a PR was merged or approved and that an acceptance record exists. It cannot show that the spec is good, that the product owner used the feature, or that the decision was sound.
+- **That reviewers read what they approve.** An approval on a PR is recorded; reading the diff and the verification report is not.
+- **Acceptance discipline.** The sampling rule in Section 4.4, and whether the acceptance script was actually followed, are not checked.
+- **ADR conformance** beyond what the tests happen to check.
+- **Policy-as-Code scanners.** The CI step for SAST, DAST, secrets, SBOM, IaC and AgBOM checks is a placeholder; wire in your own tools. The `[security]` and `[governance]` settings in `cl-sdd.config.toml` are declarations: no command reads them.
+- **Adoption pull requests.** A PR whose title or branch contains `chore/adopt-cl-sdd` skips the spec checks and may change specs, workflows, rules and the tool itself; it only may not change the deliverable. CODEOWNERS and branch protection are the control.
+- **Blindness outside `cl-sdd verify`.** An agent run by hand, or in a session that has seen the build, is not blind by construction. Inside `verify`, the workspace limits what the verifier is given, not everything it could reach: the shipped adapter lets the agent run `python`, `pytest` and `curl`, so a verifier that ignored its instructions could read outside the workspace. The workspace is not an operating-system sandbox.
+- **Same-vendor blind spots** (Section 5.1). Separate sessions of one model family are independent in context, not in training.
+- **GitHub configuration.** CODEOWNERS, branch protection, required reviewers and the `production` environment are settings you make; the tooling reads their results but does not check that they are configured.
+- **Languages other than Python** for test tagging, the spike guard and mutation testing.
 
 ## 9  Release process
 
@@ -506,8 +629,8 @@ Adopt these four elements first, completely, before adding anything else. Partia
 
 | Setup | How the roles and gates work in practice |
 |---|---|
-| Solo founder with agents | One human holds product owner, spec author, tech reviewer, and release owner. The builder and verifier are separate agent sessions; the verifier session receives only the spec and the deliverable. Gates are a checklist in the sign-off log, signed by the founder. This is the minimum viable setup — and the separation rules still apply in full. |
-| Small team (2–10) | Product owner and tech reviewer are different people where possible. Verifier agent runs in CI against the spec. Async status replaces standups entirely. Loop review per release, 30 minutes maximum, one fix. |
+| Solo founder with agents | One human holds product owner, spec author, tech reviewer, and release owner. The builder and verifier are separate agent sessions; the verifier session receives only the spec and the deliverable. Gates are a checklist in the sign-off log, signed by the founder — the solo-lite profile (Section 0). This is the minimum viable setup — and the separation rules still apply in full. |
+| Small team (2–10) | Product owner and tech reviewer are different people where possible. The verifier agent runs through `cl-sdd verify`, and CI checks that its Pass verdict applies to the code being merged (Section 8.3). Async status replaces standups entirely. Loop review per release, 30 minutes maximum, one fix. |
 | Larger organisation | Gate signers are role-based and calibrated by Risk Tier (Tiers 1–3, Section 14.1). Traceability, Policy-as-Code scans, AgBOM digests, and OIDC/SLSA CAB bundles are tool-generated. Legacy changes run a Characterization Spec first; PMO tracks flow metrics and CapEx/OpEx gate timestamps rather than ranking teams. |
 
 ### 12.4  The pilot path
@@ -549,6 +672,8 @@ The following are forbidden, not discouraged. Each entry gives the detection sig
 
 CL-SDD's seven-stage loop and five gates work out of the box for a single product team. Regulated enterprises face three additional constraints: audit and compliance proof that cannot rely on manual trust, high spec throughput that breaks uniform human gating, and organizational transition from Agile ceremonies, roles, and financial accounting. Section 14 wraps the core loop in an enterprise governance layer without changing the loop's underlying rules.
 
+Everything in Section 14 is a set of reference controls, adopted per profile (Section 0). The regulated profile selects them by risk tier; other profiles may adopt individual controls or none. The `cl-sdd` tool does not implement them: microVM sandboxes, egress policy, workload identities, AgBOM pinning, policy scanners, OIDC/SLSA attestations and WORM storage are infrastructure you provide. Where a control below says 'must' or 'enforce', it describes the control as designed, not something the tooling does for you.
+
 ### 14.1  Risk-Tiered Governance (Dynamic Gate Calibration)
 
 Applying identical human ceremony to every micro-spec creates a review bottleneck that forces Gate Rubber-Stamping (Section 13). Conversely, lightweight sign-offs fail regulatory scrutiny on critical systems. Every intake entry is assigned a Risk Tier at INTAKE (Appendix A) and confirmed at Gate 1, calibrating human sign-off depth to blast radius and regulatory exposure:
@@ -584,6 +709,7 @@ Agents operating inside a multi-hundred-service enterprise fail when context is 
 - **Machine-Readable Interface Contracts:** Any spec that exposes, consumes, or modifies an API, event stream, or shared table must reference versioned contract schemas (OpenAPI, AsyncAPI, GraphQL, Avro/Protobuf) in Appendix B. Contract compatibility tests run automatically in the integration suite so parallel specs cannot silently break downstream consumers.
 - **Architectural Fitness Functions:** Enterprise ADRs (Section 7) are backed by executable fitness functions in the test bed that fail the build if an agent violates structural invariants — such as prohibited cross-domain database reads, missing structured audit events, or exceeded latency budgets.
 - **Brownfield Legacy Characterization Track:** When an intake item modifies legacy code lacking automated test coverage, work is split into two sequential specs: (a) a Characterization Spec (WORK-TYPE: Legacy Characterization) where the Builder Agent captures current production inputs/outputs as characterization tests, verified against unmodified staging behavior and locked into the test bed at Gate 3; followed by (b) the functional Change Spec executed only after the characterization baseline is green.
+- **Spike work type:** When the right change cannot be specified until something has been tried, raise a Spike (Work Classification: Spike) instead of a spec. It is time-boxed, lives in `spikes/`, passes no gates, can never ship — `cl-sdd ci` fails any PR whose production Python code imports from `spikes/` — and ends in a spec or a recorded 'no' on Appendix P (Section 3.2).
 
 ### 14.4  Agent Control Plane, Isolation & FinOps Guardrails
 
@@ -607,7 +733,7 @@ Enterprises stall when existing roles lack a clear landing zone or Finance loses
 | **Release / Change Mgr** | Release Owner & CAB Automation Lead | Owns rollout flags, rollback rehearsals, automated CAB packets, and post-release OBSERVE windows (Appendix L). |
 
 - **Replacing Velocity with Flow & Capacity Forecasting:** PMO forecasting replaces story points and sprint velocity with three empirical measures from Section 11: (1) Human Sign-Off Capacity (specs cleared through Gates 1, 3, and 4 per week — the true throughput constraint), (2) Spec-to-Release Cycle Time by Size Class (S/M/L) segmented into agent execution time vs. human wait time, and (3) First-Pass Gate 3 Yield (% of specs passing independent verification without returning to BUILD).
-- **CapEx / OpEx Software Capitalization Mapping:** To satisfy GAAP / IFRS internal-use software capitalization standards (such as ASC 350-40) without story points: Preliminary Project Stage (OpEx) covers INTAKE discovery and SPEC drafting prior to Gate 1; Application Development Stage (CapEx) runs from the immutable Gate 1 Sign-off timestamp through Gate 4 Sign-off; Post-Implementation / Operations Stage (OpEx) begins at the Gate 5 Sign-off timestamp and covers OBSERVE and defect remediation.
+- **CapEx / OpEx Software Capitalization Evidence:** Gate sign-off timestamps can support ASC 350-40 capitalisation evidence for internal-use software without story points; confirm treatment with your auditors. One mapping they may accept: Preliminary Project Stage (OpEx) covers INTAKE discovery and SPEC drafting prior to Gate 1; Application Development Stage (CapEx) runs from the immutable Gate 1 Sign-off timestamp through Gate 4 Sign-off; Post-Implementation / Operations Stage (OpEx) begins at the Gate 5 Sign-off timestamp and covers OBSERVE and defect remediation.
 
 ### 14.6  Multi-Squad Portfolio & Release Orchestration
 
@@ -624,8 +750,8 @@ Application-level scans (SAST, DAST, secrets, and SBOM in Section 14.2) validate
 **A.** Agent Runtime Security & Blast-Radius Containment (SPEC → VERIFY):
 
 - **1. Breaking the 'Lethal Trifecta' (Default-Deny Egress & Zero-Context Credentials):** An agent holding simultaneous access to private repositories, untrusted external text (issues, PR comments, MCP outputs), and outbound network access can be hijacked via indirect prompt injection to exfiltrate source code or secrets. Enforce Kubernetes NetworkPolicy (egress: \[\]) or proxy FQDN allowlists on every Builder and Verifier sandbox, permitting outbound calls strictly to pinned internal artifact registries and approved LLM endpoints. Issue short-lived, task-scoped workload identities (SPIFFE / Workload Identity Federation) injected at an external proxy boundary so raw credentials never enter agent containers or prompts.
-- **2. Hardened, Ephemeral MicroVM Sandboxes (OWASP ASI05):** Execute Tier 1 Builder and Verifier workloads inside microVM isolation (Firecracker or Kata Containers) rather than shared-kernel containers, enforcing read-only root filesystems (--read-only), dropped Linux capabilities (--cap-drop=ALL), process limits (--pids-limit), and strict 5–15 minute task TTLs. Mount harness configurations, hook files, and policy rules read-only outside the agent's writable workspace so an agent cannot weaken its own guardrails mid-run.
-- **3. Semantic Firewalls & Supply-Chain Pinning (OWASP ASI01, ASI04, ASI06):** Screen all INTAKE tickets, external documentation, and MCP tool responses through a prompt-injection classifier / semantic firewall before context ingestion. Require SHA-256 cryptographic digest pinning for all MCP servers, agent skills, and CLI hooks, emitting a verifiable Agent Bill of Materials (AgBOM) alongside the software SBOM at Gate 3.
+- **2. Hardened, Ephemeral MicroVM Sandboxes (OWASP ASI05 Unexpected Code Execution):** Execute Tier 1 Builder and Verifier workloads inside microVM isolation (Firecracker or Kata Containers) rather than shared-kernel containers, enforcing read-only root filesystems (--read-only), dropped Linux capabilities (--cap-drop=ALL), process limits (--pids-limit), and strict 5–15 minute task TTLs. Mount harness configurations, hook files, and policy rules read-only outside the agent's writable workspace so an agent cannot weaken its own guardrails mid-run.
+- **3. Semantic Firewalls & Supply-Chain Pinning (OWASP ASI01 Agent Goal Hijack, ASI04 Agentic Supply Chain Vulnerabilities, ASI06 Memory & Context Poisoning):** Screen all INTAKE tickets, external documentation, and MCP tool responses through a prompt-injection classifier / semantic firewall before context ingestion. Require SHA-256 cryptographic digest pinning for all MCP servers, agent skills, and CLI hooks, emitting a verifiable Agent Bill of Materials (AgBOM) alongside the software SBOM at Gate 3.
 - **4. Code-Level Security Fitness Functions:** Extend Architectural Fitness Functions (Section 14.3) with blocking security invariants — parameterized database queries, context-aware output encoding, mandatory tenant-ID authorization filters on every data query, and approved cryptographic primitives — verified before Gate 2.
 
 **B.** Production Vulnerability Containment & Remediation Loop (OBSERVE → INTAKE):
@@ -635,10 +761,12 @@ Application-level scans (SAST, DAST, secrets, and SBOM in Section 14.2) validate
 
 | Control Domain & Standard | Enforced Mechanism | Verification & Audit Evidence |
 |---|---|---|
-| **Agentic Runtime & Tools (OWASP ASI01–ASI10)** | MicroVM sandboxes (Firecracker/Kata), read-only rootfs, semantic firewall on MCP/intake inputs, SHA-256 pinned AgBOM. | Verifier sandbox & AgBOM digest recorded in Appendix E & Appendix O before Gate 3. |
+| **Agentic Runtime & Tools (OWASP ASI01, ASI04, ASI05, ASI06)** | MicroVM sandboxes (Firecracker/Kata), read-only rootfs, semantic firewall on MCP/intake inputs, SHA-256 pinned AgBOM. | Verifier sandbox & AgBOM digest recorded in Appendix E & Appendix O before Gate 3. |
 | **Network & Identity Boundary (NIST SC-7, AC-6)** | Default-deny egress NetworkPolicy / FQDN allowlist; SPIFFE/WIF ephemeral proxy credentials (zero secrets in context). | Egress & credential isolation attestation verified in Appendix E; zero-secret scan in CI. |
 | **Supply Chain & Build Integrity (SLSA Level 3)** | Hermetic builds, signed SBOM + AgBOM, immutable OIDC/SLSA attestations stored in WORM audit buckets. | Cryptographic provenance digest logged in Appendix H.2 and Appendix O. |
 | **Active CVE & Runtime Defense (NIST SI-4)** | Feature-flag kill switch, WAF virtual patch, OAuth/OIDC revocation + forensic freeze, failing exploit test first. | Containment actions logged in Appendix L; exploit regression test committed to the fast or integration suite. |
+
+OWASP IDs refer to the OWASP Top 10 for Agentic Applications 2026. The controls in this section map most directly to ASI01, ASI04, ASI05 and ASI06, and the zero-context credentials touch ASI03 (Identity and Privilege Abuse). They do not address ASI02 (Tool Misuse and Exploitation) or ASI07–ASI10 (Insecure Inter-Agent Communication, Cascading Failures, Human-Agent Trust Exploitation, Rogue Agents) with a specific control; those need controls of their own.
 
 > **Rule:** Contain first, patch second — never wait for a full build cycle to isolate an active exploit, and never close a security hotfix without a failing exploit reproduction test and an updated security fitness function.
 
@@ -652,7 +780,7 @@ At enterprise scale, three operational failure modes emerge beyond application c
 
 ## Appendices — Templates
 
-Copy each template, rename it with its ID, and fill every field. Guidance in the middle column is part of the template — keep it in your working copies until the team no longer needs it. Worked mini-examples use a generic illustrative feature (a password-reset flow) so the shape is visible without assuming any particular product.
+Copy each template, rename it with its ID, and fill every field. The same templates, A–P, are in `docs/templates/` in the source repository. Guidance in the middle column is part of the template — keep it in your working copies until the team no longer needs it. Worked mini-examples use a generic illustrative feature (a password-reset flow) so the shape is visible without assuming any particular product.
 
 ## Appendix A  Spec Intake / Backlog Entry
 
@@ -670,7 +798,7 @@ Copy each template, rename it with its ID, and fill every field. Guidance in the
 | Risk of doing it | Delivery or product risk of the change itself (security, migration, dependency). | Account-recovery flows are a common attack target — security review required |
 | Size class \* | T-shirt size for queue planning only (S/M/L) — not an estimate or commitment. | M |
 | Risk Tier \* | Tier 1 (Regulated / High Blast Radius) / Tier 2 (Standard Business Logic) / Tier 3 (Low Risk / Reversible) per Section 14.1. | Tier 1 (Regulated / High Blast Radius) |
-| Work Classification \* | New Feature / Enhancement / Legacy Characterization / Security Containment / CVE / Defect or Hotfix (Sections 14.3 & 14.7). | Enhancement |
+| Work Classification \* | New Feature / Enhancement / Legacy Characterization / Security Containment / CVE / Defect or Hotfix / Spike (Sections 3.2, 14.3 & 14.7). A Spike is recorded on Appendix P, not as a spec. | Enhancement |
 | Priority score / rank \* | Rank against the current backlog by value and risk, set at intake review. | Rank 3 of 12 |
 | Decision \* | Accept for spec / Defer (with revisit date) / Reject (with reason). | Accept for spec |
 | Decided by / date \* | Product owner name and date. | \[Name\] — 2026-12-02 |
@@ -819,6 +947,8 @@ Copy each template, rename it with its ID, and fill every field. Guidance in the
 **☐**   Product owner accepted the real feature against the criteria (Gate 4 signed).
 
 **☐**   User-facing documentation (if any) updated to the new behaviour.
+
+**☐**   Behaviour doc for the feature area updated to the accepted behaviour (Section 7.4).
 
 **☐**   Changelog entry drafted (Appendix N).
 
@@ -1004,7 +1134,7 @@ Attach one record per Tier 1 or Tier 2 spec (auto-populated from CI/CD metadata 
 | Risk Tier \* | Tier 1 (Regulated / High Blast Radius) / Tier 2 (Standard Business Logic) / Tier 3 (Low Risk / Reversible) per Section 14.1. | Tier 1 (Regulated / High Blast Radius) |
 | Work Classification \* | New Feature / Enhancement / Legacy Characterization / Security Containment / CVE / Defect or Hotfix (Sections 14.3 & 14.7). | Enhancement (follows completed SPEC-017 Characterization) |
 | Data & Regulatory Scope \* | Data sensitivity class and applicable regulatory frameworks. | Restricted PII + Auth Credentials; SOC 2 CC8.1, PCI-DSS 6.3, DORA |
-| Regulatory Control Mapping | Specific regulatory & security control IDs (SOC 2, PCI, OWASP Agentic ASI01–ASI10, NIST SP 800-53 AC-6/SC-7/SI-4, SLSA L3) mapped to Acceptance Criteria (AC#). | SOC2-CC8.1 → AC1–AC2; PCI-6.3.2 → AC3; OWASP-ASI05/ASI06 & NIST SC-7/AC-6 → Sandbox/AgBOM |
+| Regulatory Control Mapping | Specific regulatory & security control IDs (SOC 2, PCI, OWASP Top 10 for Agentic Applications 2026 ASI01–ASI10, NIST SP 800-53 AC-6/SC-7/SI-4, SLSA L3) mapped to Acceptance Criteria (AC#). | SOC2-CC8.1 → AC1–AC2; PCI-6.3.2 → AC3; OWASP-ASI05 & NIST SC-7/AC-6 → Sandbox; OWASP-ASI04 → AgBOM |
 | Interface Contracts Touched | Versioned OpenAPI / AsyncAPI / Schema artifacts validated in the integration suite. | account-auth-api v1.4.0 (OpenAPI); auth-audit-event v1.1 (AsyncAPI) |
 | Fitness Functions Enforced | Architectural invariant checks executed in the test bed for this spec. | FF-02 (No cross-domain DB read); FF-07 (Immutable audit event emitted) |
 | Policy-as-Code Gate Results \* | Pass/fail status and immutable scan references for SAST, DAST, Secrets, SBOM, and IaC. | SAST: Pass (#8812); Secrets: Pass (#8813); SBOM/License: Pass (#8814); IaC: Pass (#8815) |
@@ -1014,19 +1144,35 @@ Attach one record per Tier 1 or Tier 2 spec (auto-populated from CI/CD metadata 
 | Cryptographic Provenance Bundle \* | Immutable SLSA / Git / OIDC attestation digest linking Spec, ADRs, Verification Report, and Gate signatures. | sha256:7d8e9a2b... (signed via Enterprise OIDC; stored in WORM audit bucket) |
 | Compliance / Risk Signer & Date | Required for Tier 1 specs at Gate 1 (design/threat approval) and Gate 5 (release attestation). | Gate 1: \[InfoSec/Compliance Lead\] — 2026-12-02 \| Gate 5: \[Name\] — 2026-12-09 |
 
+## Appendix P  Spike Record
+
+*One record per spike (Section 3.2). Spike code lives in `spikes/SPIKE-###/`, passes no gates, and never ships; `cl-sdd ci` fails any pull request whose production Python code imports from `spikes/`.*
+
+| Field | How to fill it | Example / placeholder |
+|---|---|---|
+| Spike ID \* | SPIKE-###, never reused. | SPIKE-004 |
+| Question to answer \* | The single question this spike settles. One question per spike. | Can the transactional email provider deliver reset links within 60 seconds at peak volume? |
+| Time box \* | Two days at most. When it runs out, record what is known and decide. | 1 day |
+| Throwaway location \* | The spike's folder. Nothing outside it may import from it. | spikes/SPIKE-004/ |
+| Findings \* | What was learned, with the evidence (measurements, logs, links). | p95 delivery 22 s across 500 test sends; provider throttles above 50/s |
+| Outcome \* | Spec raised (SPEC-###), or stopped with the reason. | Spec raised: SPEC-018 |
+| Decided by / date \* | Who decided the outcome, and when. | \[Name\] — 2026-11-30 |
+
 ## Framework at a glance — the one-page summary
 
 | Element | The rule |
 |---|---|
-| Loop | INTAKE → SPEC → BUILD → VERIFY → ACCEPT → RELEASE → OBSERVE → INTAKE. No stage skipped; backward flow is normal. |
+| Core and profiles | P1–P7, the loop, the blind verifier, the cumulative test bed and three levels of done never change. Pick solo-lite, team, regulated, exploratory or oss for the ceremony around them. |
+| Loop | INTAKE → SPEC → BUILD → VERIFY → ACCEPT → RELEASE → OBSERVE → INTAKE. No stage skipped; backward flow is normal. Spikes explore outside the loop and never ship. |
 | Gates | Five gates, five named signers, evidence before signature, none skippable, none retroactive. |
 | Roles | Humans decide (product owner signs Gates 1, 4, 5). Agents execute. Builder never verifies; verifier is blind to the build. |
 | Test bed | Every feature adds tests; every enhancement extends them; every bug earns a regression test. Fast, integration and E2E suites; flakes quarantined with a fix-or-delete deadline. |
 | ADRs | Significant decisions recorded in docs/adr/, binding until superseded. Contradiction = amend the feature or supersede the ADR — never drift. |
 | Done | Story / feature / release done, each with its checklist. No evidence in the traceability matrix, not done. |
+| Tooling | `cl-sdd` checks traceability, the hash-bound verifier verdict, the spike guard and rule-pack sync in CI; runs the blind verifier and mutation check locally; reports gate status from GitHub. Human judgement is not checked. |
 | Releases | One spec = one releasable unit. Flags with TTLs, fixed window, staged rollout, rehearsed rollback, Expand-and-Contract DB migrations, owned observation. |
 | Health | Watch amendment rate, escape rate, suite health, cadence, spec-to-release time, ADR freshness. Fix one leak per loop review. |
-| Enterprise GRC | Tiered gate rigor (Tier 1–3), Policy-as-Code, isolated agent sandboxes, OIDC/SLSA provenance, Agile role/CapEx mapping, and automated CAB bundles. |
-| Security | MicroVM sandboxes, default-deny egress, zero-context credentials, SHA-256 AgBOM pinning, security fitness functions, and containment-first CVE loops. |
+| Enterprise GRC | Reference controls, adopted per profile: tiered gate rigor (Tier 1–3), Policy-as-Code, isolated agent sandboxes, OIDC/SLSA provenance, Agile role/CapEx mapping, and automated CAB bundles. |
+| Security | Reference controls: microVM sandboxes, default-deny egress, zero-context credentials, SHA-256 AgBOM pinning, security fitness functions, and containment-first CVE loops. |
 
 *Adopt the core. Pilot one feature. Measure where the time goes. Fix one leak at a time. The loop, kept closed, does the rest.*

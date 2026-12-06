@@ -38,8 +38,8 @@ copy_if_absent() {
 for f in cl-sdd.config.toml CODEOWNERS rules/cl-sdd-rules.md scripts/cl-sdd \
          .github/workflows/cl-sdd-gates.yml \
          docs/adr/0001-adopt-cl-sdd-v1.3.md \
-         docs/framework/closed-loop-spec-driven-development-framework-v1.3.md \
-         docs/framework/closed-loop-spec-driven-development-framework-v1.3.docx \
+         docs/framework/closed-loop-spec-driven-development-framework-v1.4.md \
+         docs/framework/closed-loop-spec-driven-development-framework-v1.4.docx \
          scripts/new-spec.sh scripts/run-suite.sh; do
   copy_if_absent "$f"
 done
