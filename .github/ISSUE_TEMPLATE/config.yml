@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/AkshayBothra/cl-sdd-framework/security/advisories/new
+    about: Please do not open a public issue for security vulnerabilities. See SECURITY.md for how to report privately.
+  - name: Read the framework
+    url: https://github.com/AkshayBothra/cl-sdd-framework/blob/main/docs/framework/closed-loop-spec-driven-development-framework-v1.3.md
+    about: The full CL-SDD v1.3 guide — start here before opening an issue.
