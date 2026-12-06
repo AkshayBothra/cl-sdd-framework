@@ -195,3 +195,13 @@ def test_symlink_detection_logic_without_real_symlinks(sample_repo, tmp_path, mo
     assert not any("leak" in k or "api.md" in k for k in m.files)
     assert "src/calc.py" in m.files
 
+
+@pytest.mark.parametrize("named", [
+    "C:/Windows/win.ini", r"C:\x.md", r"\\server\share\x.md", "/etc/passwd",
+    "Src/calc.py", "SPECS/SPEC-002/x.md", "Tests/fast/test_calc.py"])
+def test_contract_escapes_never_copied(sample_repo, tmp_path, named):
+    _set_contracts(sample_repo, named)
+    ws = tmp_path / "ws"
+    m = _build(sample_repo, ws, black_box=True)
+    assert set(m.files) == APPENDICES | {ADR}
+    assert sorted(p.relative_to(ws).as_posix() for p in ws.rglob("*") if p.is_file())         == sorted(m.files)

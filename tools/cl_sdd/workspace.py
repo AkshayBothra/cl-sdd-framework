@@ -5,7 +5,7 @@ import os
 import re
 import shutil
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from .config import Config
 from .hashing import deliverable_hash, file_sha256, iter_files
@@ -49,18 +49,33 @@ def _contract_paths(spec: Spec) -> list[str]:
     return out
 
 
-def _contract_ok(cfg: Config, rel: str) -> bool:
-    """A contract may not smuggle in source, tests, any spec folder or .git."""
-    if rel == ".." or rel.startswith("../") or rel.startswith("/"):
-        return False
-    parts = rel.split("/")
+def _contract_rel(cfg: Config, root: Path, item: str) -> str | None:
+    """Normalised posix relpath for a contract, or None if it is not allowed.
+    A contract may not be absolute or drive/UNC-qualified, escape the repo, or smuggle
+    in source, tests, any spec folder or .git (case-insensitively)."""
+    for flavour in (PureWindowsPath, PurePosixPath):
+        pure = flavour(item)
+        if pure.drive or pure.root or pure.is_absolute():
+            return None
+    rel = os.path.normpath(item).replace("\\", "/")
+    if rel == ".." or rel.startswith("../") or rel == ".":
+        return None
+    parts = [p.casefold() for p in rel.split("/")]
     if parts[0] in ("specs", "tests", ".git"):
-        return False
+        return None
     for d in cfg.deliverable:
-        d = os.path.normpath(d).replace("\\", "/")
-        if rel == d or rel.startswith(d + "/"):
-            return False
-    return True
+        dparts = [p.casefold() for p in os.path.normpath(d).replace("\\", "/").split("/")]
+        if parts[:len(dparts)] == dparts:
+            return None
+    # Resolve the parent only, so a final symlink is left for _has_symlink.
+    target = (root / rel).parent.resolve() / _name(rel)
+    if not target.is_relative_to(root):
+        return None
+    return rel
+
+
+def _name(rel: str) -> str:
+    return rel.rsplit("/", 1)[-1]
 
 
 def _allowed_sources(cfg: Config, spec: Spec, black_box: bool) -> list[str]:
@@ -74,8 +89,8 @@ def _allowed_sources(cfg: Config, spec: Spec, black_box: bool) -> list[str]:
             raise WorkspaceError(f"{spec.id}: Appendix-{letter}*.md not found in {root / spec_rel}")
         rels += [f"{spec_rel}/{p.name}" for p in found]
     for item in _contract_paths(spec):
-        rel = os.path.normpath(item).replace("\\", "/")
-        if _contract_ok(cfg, rel) and (root / rel).is_file():
+        rel = _contract_rel(cfg, root, item)
+        if rel and (root / rel).is_file():
             rels.append(rel)
     for adr in spec.adrs:
         num = adr.split("-", 1)[1]
